@@ -467,7 +467,7 @@ async def initiate_payment(body: dict):
                         "year": body.get("year",""),
                         "cvc": body.get("cvc",""),
                     },
-                    "callback_url": body.get("callback_url",""https://همة.site/payment-result"),
+                    "callback_url": body.get("callback_url",""https://xn--mgbcd4bkd3a.site/payment-result"),
                     "metadata": {"product":"hemah_lifetime"}
                 },
                 timeout=10.0
