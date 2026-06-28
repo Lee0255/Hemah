@@ -534,7 +534,12 @@ async def get_salaries(sector: Optional[str] = None):
 async def health():
     return {"status":"ok","timestamp":int(time.time())}
 
-
+@app.get("/payment-result")
+async def payment_result():
+    return {
+        "success": True,
+        "message": "Payment completed successfully"
+    }
 
 # ── APPLE PAY MERCHANT VALIDATION ────────────────────────────────────────────
 @app.post("/api/payment/apple-validate")
