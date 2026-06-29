@@ -28,7 +28,6 @@ MOYASAR_PUB_KEY     = os.getenv("MOYASAR_PUBLISHABLE_KEY", "")
 ALLOWED_ORIGINS     = os.getenv("ALLOWED_ORIGINS", "*").split(",")
 OPENAI_API_KEY      = os.getenv("OPENAI_API_KEY", "")
 GEMINI_API_KEY      = os.getenv("GEMINI_API_KEY", "")
-
 AI_PROVIDER         = os.getenv("AI_PROVIDER", "gemini")
 # ── CACHE (TTL = 15 min for jobs, 1 hr for salaries) ─────────────────────────
 job_cache    = TTLCache(maxsize=200, ttl=900)
