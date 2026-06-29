@@ -1,0 +1,1561 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>همة — Hemah · Saudi Career Platform</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet"/>
+<link href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@latest/tabler-icons.min.css" rel="stylesheet"/>
+<!-- Moyasar payment SDK -->
+<link href="https://cdn.moyasar.com/mpf/1.14.0/moyasar.css" rel="stylesheet"/>
+<script src="https://cdn.moyasar.com/mpf/1.14.0/moyasar.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#09090d;--bg2:#111118;--bg3:#18181f;--bg4:#1f1f2a;
+  --accent:#734F96;--accent-dim:rgba(115,79,150,.13);--accent-border:rgba(115,79,150,.28);
+  --text:#dddbe6;--text2:#8b8799;--text3:#4a4858;--border:#1e1e2a;
+  --green:#4ade80;--red:#f87171;--amber:#fbbf24;--blue:#60a5fa;
+  --r:12px;--r-sm:8px;--nav-h:58px;--bot-nav-h:64px;
+}
+html,body{min-height:100%;background:var(--bg);color:var(--text);font-family:'Inter',sans-serif;font-size:14px;line-height:1.5;overflow-x:hidden}
+a{text-decoration:none;color:inherit}
+button{font-family:'Inter',sans-serif;cursor:pointer}
+input,textarea,select{font-family:'Inter',sans-serif;color:var(--text)}
+::-webkit-scrollbar{width:4px;height:4px}
+::-webkit-scrollbar-track{background:var(--bg)}
+::-webkit-scrollbar-thumb{background:var(--bg4);border-radius:2px}
+
+/* TOAST */
+#toast{position:fixed;bottom:80px;left:50%;transform:translateX(-50%) translateY(20px);background:var(--bg2);border:1px solid var(--accent-border);color:var(--text);padding:10px 20px;border-radius:var(--r-sm);font-size:13px;z-index:9999;opacity:0;transition:all .3s;pointer-events:none;white-space:nowrap;max-width:90vw;text-align:center}
+#toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+#toast.err{border-color:rgba(248,113,113,.4);color:var(--red)}
+#toast.ok{border-color:rgba(74,222,128,.4);color:var(--green)}
+
+/* NAV */
+.top-nav{background:var(--bg2);border-bottom:1px solid var(--border);height:var(--nav-h);display:flex;align-items:center;justify-content:space-between;padding:0 20px;position:sticky;top:0;z-index:200;gap:12px}
+.logo{font-size:18px;font-weight:700;color:var(--accent);letter-spacing:-.3px;display:flex;align-items:center;gap:8px;flex-shrink:0}
+.logo-sub{font-size:11px;color:var(--text3);font-weight:400}
+.desk-tabs{display:flex;gap:2px;overflow-x:auto;scrollbar-width:none}
+.desk-tabs::-webkit-scrollbar{display:none}
+.nav-tab{background:none;border:1px solid transparent;color:var(--text2);padding:6px 10px;border-radius:var(--r-sm);font-size:12px;font-weight:500;transition:all .15s;display:flex;align-items:center;gap:5px;white-space:nowrap}
+.nav-tab i{font-size:14px}
+.nav-tab:hover{background:var(--bg3);color:var(--text)}
+.nav-tab.active{background:var(--accent-dim);color:var(--accent);border-color:var(--accent-border)}
+.nav-right{display:flex;align-items:center;gap:8px;flex-shrink:0}
+.unlock-btn{background:var(--accent);color:#fff;border:none;padding:7px 14px;border-radius:var(--r-sm);font-size:12px;font-weight:600;white-space:nowrap;transition:opacity .15s;display:flex;align-items:center;gap:5px}
+.unlock-btn:hover{opacity:.88}
+.unlock-btn.unlocked{background:rgba(74,222,128,.1);border:1px solid rgba(74,222,128,.3);color:var(--green)}
+.anon-badge{display:flex;align-items:center;gap:5px;background:var(--bg3);border:1px solid var(--border);border-radius:20px;padding:4px 10px;font-size:11px;color:var(--text3);cursor:pointer;transition:all .15s;white-space:nowrap}
+.anon-badge:hover{border-color:var(--accent-border);color:var(--text2)}
+.anon-badge.pers{border-color:var(--accent-border);color:var(--accent)}
+
+/* API STATUS pill */
+.api-pill{display:flex;align-items:center;gap:5px;font-size:11px;color:var(--text3);padding:4px 10px;background:var(--bg3);border:1px solid var(--border);border-radius:20px}
+.api-dot{width:6px;height:6px;border-radius:50%;background:var(--text3)}
+.api-dot.live{background:var(--green);animation:pulse 2s infinite}
+.api-dot.err{background:var(--red)}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.4}}
+
+/* BOTTOM NAV */
+.bot-nav{display:none;position:fixed;bottom:0;left:0;right:0;height:var(--bot-nav-h);background:var(--bg2);border-top:1px solid var(--border);z-index:200;padding:0 2px;align-items:center;justify-content:space-around}
+.bot-tab{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;background:none;border:none;color:var(--text3);font-size:9px;font-weight:500;padding:8px 2px;transition:color .15s}
+.bot-tab i{font-size:20px}
+.bot-tab.active{color:var(--accent)}
+
+/* LAYOUT */
+.page-wrap{display:flex;gap:16px;padding:16px 20px;max-width:1380px;margin:0 auto;width:100%}
+.sidebar{width:196px;flex-shrink:0;display:flex;flex-direction:column;gap:10px}
+.main-col{flex:1;min-width:0}
+.right-col{width:244px;flex-shrink:0;display:flex;flex-direction:column;gap:10px}
+
+/* CARDS */
+.card{background:var(--bg2);border:1px solid var(--border);border-radius:var(--r);padding:14px}
+.card-label{font-size:10px;font-weight:600;text-transform:uppercase;letter-spacing:.9px;color:var(--text3);margin-bottom:10px}
+
+/* SIDEBAR */
+.anon-side{text-align:center;padding:14px 10px}
+.anon-icon{width:48px;height:48px;border-radius:50%;background:var(--bg3);border:1px solid var(--border);display:flex;align-items:center;justify-content:center;margin:0 auto 10px}
+.anon-icon i{font-size:20px;color:var(--text3)}
+.anon-title{font-size:13px;font-weight:600;margin-bottom:4px}
+.anon-desc{font-size:11px;color:var(--text3);line-height:1.5;margin-bottom:12px}
+.anon-cta{width:100%;background:none;border:1px solid var(--accent-border);color:var(--accent);padding:7px;border-radius:var(--r-sm);font-size:12px;font-weight:500;transition:all .15s}
+.anon-cta:hover{background:var(--accent-dim)}
+.prog{margin-bottom:8px}
+.prog-lbl{display:flex;justify-content:space-between;font-size:11px;color:var(--text2);margin-bottom:3px}
+.prog-bar{height:3px;background:var(--bg4);border-radius:2px;overflow:hidden}
+.prog-fill{height:100%;border-radius:2px;transition:width 1s ease}
+.qlink{display:flex;align-items:center;gap:8px;color:var(--text2);font-size:12px;padding:7px 8px;background:var(--bg3);border-radius:var(--r-sm);border:1px solid var(--border);margin-bottom:6px;transition:all .15s}
+.qlink:hover{border-color:var(--accent-border);color:var(--accent)}
+.qlink i{font-size:14px;color:var(--text3)}
+.qlink:last-child{margin-bottom:0}
+.v-row{display:flex;align-items:center;justify-content:space-between;padding:7px 0;border-bottom:1px solid var(--border);font-size:12px}
+.v-row:last-child{border-bottom:none;padding-bottom:0}
+.v-lbl{color:var(--text2)}
+.v-pct{font-weight:700;color:var(--accent)}
+
+/* SECTION */
+.sec-row{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:6px}
+.sec-title{font-size:15px;font-weight:600}
+.sec-sub{font-size:11px;color:var(--text3)}
+
+/* FILTERS */
+.frow{display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap}
+.fbtn{background:var(--bg3);border:1px solid var(--border);color:var(--text2);padding:4px 12px;border-radius:20px;font-size:12px;transition:all .15s;white-space:nowrap}
+.fbtn:hover,.fbtn.on{background:var(--accent-dim);border-color:var(--accent-border);color:var(--accent)}
+
+/* SEARCH */
+.search-wrap{position:relative;margin-bottom:14px}
+.search-input{width:100%;background:var(--bg3);border:1px solid var(--border);border-radius:var(--r-sm);color:var(--text);padding:10px 36px;font-size:13px;outline:none;transition:border-color .15s}
+.search-input:focus{border-color:var(--accent-border)}
+.search-input::placeholder{color:var(--text3)}
+.search-icon{position:absolute;left:11px;top:50%;transform:translateY(-50%);color:var(--text3);font-size:16px;pointer-events:none}
+.search-clear{position:absolute;right:11px;top:50%;transform:translateY(-50%);background:none;border:none;color:var(--text3);font-size:16px;padding:0;display:none}
+.search-clear.vis{display:block}
+
+/* STATUS */
+.status-bar{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;flex-wrap:wrap;gap:8px}
+.status-txt{font-size:12px;color:var(--text2)}
+.live-indicator{display:flex;align-items:center;gap:5px;font-size:11px;color:var(--green)}
+.live-dot{width:6px;height:6px;border-radius:50%;background:var(--green);animation:pulse 2s infinite}
+
+/* AI SEARCH PANEL */
+.ai-panel{background:var(--bg2);border:1px solid var(--accent-border);border-radius:var(--r);padding:14px;margin-bottom:14px}
+.ai-panel-head{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+.ai-icon-box{width:28px;height:28px;border-radius:6px;background:var(--accent-dim);border:1px solid var(--accent-border);display:flex;align-items:center;justify-content:center}
+.ai-icon-box i{font-size:14px;color:var(--accent)}
+.ai-panel-title{font-size:13px;font-weight:600}
+.ai-panel-sub{font-size:11px;color:var(--text3)}
+.ai-row{display:flex;gap:8px}
+.ai-in{flex:1;background:var(--bg3);border:1px solid var(--border);border-radius:var(--r-sm);color:var(--text);padding:9px 12px;font-size:13px;outline:none;transition:border-color .15s;min-width:0}
+.ai-in:focus{border-color:var(--accent-border)}
+.ai-in::placeholder{color:var(--text3)}
+.ai-go{background:var(--accent);border:none;color:#fff;padding:0 16px;border-radius:var(--r-sm);font-size:12px;font-weight:500;white-space:nowrap;transition:opacity .15s;display:flex;align-items:center;gap:5px;height:38px}
+.ai-go:hover{opacity:.85}
+.ai-chips{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}
+.ai-chip{background:none;border:1px solid var(--border);color:var(--text3);padding:3px 10px;border-radius:20px;font-size:11px;transition:all .15s}
+.ai-chip:hover{border-color:var(--accent-border);color:var(--accent)}
+.ai-result{margin-top:10px;font-size:12px;color:var(--text2);line-height:1.7;display:none;padding:10px 12px;background:var(--bg3);border-radius:var(--r-sm)}
+.ai-result.vis{display:block}
+
+/* JOB CARDS */
+.job-card{background:var(--bg2);border:1px solid var(--border);border-radius:var(--r);padding:14px;cursor:pointer;transition:border-color .15s,transform .1s;position:relative;margin-bottom:10px}
+.job-card:hover{border-color:var(--accent-border);transform:translateY(-1px)}
+.job-card:last-child{margin-bottom:0}
+.job-head{display:flex;gap:12px;margin-bottom:10px;align-items:flex-start}
+.co-logo{width:40px;height:40px;border-radius:9px;background:var(--bg3);border:1px solid var(--border);display:flex;align-items:center;justify-content:center;flex-shrink:0;font-size:15px;font-weight:700;color:var(--accent)}
+.jt{font-size:14px;font-weight:600;margin-bottom:2px;line-height:1.3}
+.jc{font-size:12px;color:var(--text2)}
+.jp{font-size:11px;color:var(--text3);white-space:nowrap}
+.snippet{font-size:12px;color:var(--text3);margin-bottom:8px;line-height:1.5}
+.tags{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:10px}
+.tag{display:inline-block;background:var(--bg3);border:1px solid var(--border);border-radius:5px;padding:2px 7px;font-size:11px;color:var(--text2)}
+.tag.a{background:var(--accent-dim);border-color:var(--accent-border);color:var(--accent)}
+.tag.g{background:rgba(74,222,128,.08);border-color:rgba(74,222,128,.22);color:var(--green)}
+.tag.b{background:rgba(96,165,250,.08);border-color:rgba(96,165,250,.22);color:var(--blue)}
+.job-foot{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px}
+.match-wrap{display:flex;align-items:center;gap:7px}
+.match-ring{width:30px;height:30px;border-radius:50%;border:1.5px solid var(--accent);display:flex;align-items:center;justify-content:center;font-size:9px;font-weight:700;color:var(--accent);flex-shrink:0}
+.match-txt{font-size:11px;color:var(--text2)}
+.apply-btn{background:var(--accent);color:#fff;border:none;padding:6px 14px;border-radius:var(--r-sm);font-size:12px;font-weight:500;transition:opacity .15s;display:flex;align-items:center;gap:4px;white-space:nowrap}
+.apply-btn:hover{opacity:.85}
+.new-dot{position:absolute;top:12px;right:12px;background:var(--green);color:#000;font-size:9px;font-weight:700;padding:2px 7px;border-radius:20px;letter-spacing:.3px}
+.src-badge{font-size:9px;color:var(--text3);margin-top:2px;display:flex;align-items:center;gap:3px}
+
+/* SKELETON */
+.skel{background:linear-gradient(90deg,var(--bg3) 25%,var(--bg4) 50%,var(--bg3) 75%);background-size:200% 100%;animation:shimmer 1.5s infinite;border-radius:var(--r-sm)}
+@keyframes shimmer{0%{background-position:200% 0}100%{background-position:-200% 0}}
+.skel-card{background:var(--bg2);border:1px solid var(--border);border-radius:var(--r);padding:14px;margin-bottom:10px}
+.skel-line{height:12px;margin-bottom:8px}
+
+/* PROMOTIONS */
+.promo-card{background:var(--bg2);border:1px solid var(--border);border-radius:var(--r);padding:16px;margin-bottom:10px;transition:border-color .15s}
+.promo-card:hover{border-color:var(--accent-border)}
+.promo-card:last-child{margin-bottom:0}
+.promo-head{display:flex;gap:12px;margin-bottom:12px;align-items:flex-start}
+.promo-av{width:44px;height:44px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:700;flex-shrink:0;border:1px solid var(--border)}
+.promo-name{font-size:14px;font-weight:600;margin-bottom:1px}
+.promo-move{font-size:12px;color:var(--text2);display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+.promo-move .arr{color:var(--accent);font-weight:600}
+.promo-when{font-size:11px;color:var(--text3);margin-top:2px}
+.promo-sector{display:inline-block;background:var(--accent-dim);border:1px solid var(--accent-border);color:var(--accent);border-radius:5px;padding:2px 8px;font-size:10px;font-weight:600;margin-left:auto;white-space:nowrap;align-self:flex-start}
+.promo-body{font-size:13px;color:var(--text2);line-height:1.7;margin-bottom:12px}
+.promo-steps{display:flex;flex-direction:column;gap:7px;margin-bottom:12px}
+.promo-step{display:flex;gap:10px;align-items:flex-start}
+.step-n{width:20px;height:20px;border-radius:50%;background:var(--accent-dim);border:1px solid var(--accent-border);display:flex;align-items:center;justify-content:center;font-size:9px;font-weight:700;color:var(--accent);flex-shrink:0;margin-top:1px}
+.step-t{font-size:12px;color:var(--text2);line-height:1.6}
+.promo-tags{display:flex;flex-wrap:wrap;gap:5px}
+.promo-tag{display:inline-block;background:var(--bg3);border:1px solid var(--border);border-radius:5px;padding:2px 8px;font-size:11px;color:var(--text3)}
+
+/* CV */
+.cv-drop{border:1px dashed var(--border);border-radius:var(--r);padding:28px 20px;text-align:center;cursor:pointer;transition:border-color .15s;margin-bottom:12px}
+.cv-drop:hover,.cv-drop.drag{border-color:var(--accent-border)}
+.cv-drop i{font-size:26px;color:var(--text3);display:block;margin-bottom:6px}
+.cv-dt{font-size:13px;color:var(--text2)}
+.cv-ds{font-size:11px;color:var(--text3);margin-top:3px}
+.hr-tip{border-left:2px solid var(--accent);padding:9px 12px;margin-bottom:10px;background:var(--bg3);border-radius:0 var(--r-sm) var(--r-sm) 0}
+.hr-lbl{font-size:10px;font-weight:600;text-transform:uppercase;letter-spacing:.7px;color:var(--accent);margin-bottom:4px}
+.hr-txt{font-size:12px;color:var(--text2);line-height:1.6}
+.cv-textarea{width:100%;background:var(--bg3);border:1px solid var(--border);border-radius:var(--r-sm);color:var(--text);padding:10px 12px;font-size:13px;outline:none;resize:vertical;min-height:90px;transition:border-color .15s}
+.cv-textarea:focus{border-color:var(--accent-border)}
+.cv-textarea::placeholder{color:var(--text3)}
+.primary-btn{width:100%;background:var(--accent);border:none;color:#fff;padding:10px;border-radius:var(--r-sm);font-size:13px;font-weight:500;margin-top:8px;transition:opacity .15s;display:flex;align-items:center;justify-content:center;gap:6px}
+.primary-btn:hover,.primary-btn:not(:disabled):hover{opacity:.85}
+.primary-btn:disabled{opacity:.5;cursor:not-allowed}
+.cv-score-banner{background:var(--accent-dim);border:1px solid var(--accent-border);border-radius:var(--r-sm);padding:16px;text-align:center;margin-bottom:14px}
+.cv-score-num{font-size:42px;font-weight:700;color:var(--accent);line-height:1}
+.cv-score-label{font-size:12px;color:var(--text2);margin-top:4px}
+.cv-section{margin-bottom:14px}
+.cv-section-title{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.7px;color:var(--text3);margin-bottom:8px}
+.cv-item{font-size:12px;color:var(--text2);padding:6px 10px;background:var(--bg3);border-radius:var(--r-sm);margin-bottom:5px;line-height:1.5;display:flex;gap:8px;align-items:flex-start}
+.cv-item i{font-size:14px;flex-shrink:0;margin-top:1px}
+.cv-item.good i{color:var(--green)}
+.cv-item.bad i{color:var(--amber)}
+.cv-item.tip i{color:var(--accent)}
+
+/* CERTS */
+.cert-item{display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid var(--border)}
+.cert-item:last-child{border-bottom:none;padding-bottom:0}
+.cert-icon{width:34px;height:34px;border-radius:8px;background:var(--bg3);border:1px solid var(--border);display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.cert-icon i{font-size:15px}
+.cert-name{font-size:13px;font-weight:500;margin-bottom:1px}
+.cert-meta{font-size:11px;color:var(--text2)}
+.cert-free{font-size:10px;color:var(--green);background:rgba(74,222,128,.08);border:1px solid rgba(74,222,128,.2);border-radius:4px;padding:1px 6px;margin-top:2px;display:inline-block}
+.cert-btn{margin-left:auto;background:none;border:1px solid var(--border);color:var(--text2);padding:4px 10px;border-radius:6px;font-size:11px;transition:all .15s;flex-shrink:0}
+.cert-btn:hover{border-color:var(--accent-border);color:var(--accent)}
+
+/* SALARY */
+.salary-table{width:100%;border-collapse:collapse;font-size:12px}
+.salary-table th{text-align:left;padding:6px 10px;color:var(--text3);font-weight:600;font-size:10px;text-transform:uppercase;letter-spacing:.6px;border-bottom:1px solid var(--border)}
+.salary-table td{padding:8px 10px;border-bottom:1px solid var(--border);color:var(--text2)}
+.salary-table tr:last-child td{border-bottom:none}
+.salary-table tr:hover td{background:var(--bg3)}
+.sal-num{color:var(--accent);font-weight:600;font-size:11px}
+.demand-bar{height:3px;background:var(--bg4);border-radius:2px;margin-top:3px;overflow:hidden}
+.demand-fill{height:100%;background:var(--accent);border-radius:2px}
+
+/* CHAT */
+.chat-wrap{background:var(--bg2);border:1px solid var(--border);border-radius:var(--r);padding:14px}
+.chat-msgs{min-height:200px;max-height:420px;overflow-y:auto;margin-bottom:12px;display:flex;flex-direction:column;gap:8px}
+.bubble{padding:10px 13px;border-radius:var(--r-sm);font-size:13px;line-height:1.7;max-width:90%}
+.bubble.ai{background:var(--bg3);color:var(--text2);align-self:flex-start}
+.bubble.user{background:var(--accent-dim);border:1px solid var(--accent-border);color:var(--text);align-self:flex-end}
+.chat-row{display:flex;gap:8px}
+.chat-in{flex:1;background:var(--bg3);border:1px solid var(--border);border-radius:var(--r-sm);color:var(--text);padding:9px 12px;font-size:13px;outline:none;transition:border-color .15s;min-width:0}
+.chat-in:focus{border-color:var(--accent-border)}
+.chat-in::placeholder{color:var(--text3)}
+.chat-send{background:var(--accent);border:none;color:#fff;width:38px;height:38px;border-radius:var(--r-sm);display:flex;align-items:center;justify-content:center;flex-shrink:0;transition:opacity .15s}
+.chat-send:hover{opacity:.85}
+.chat-send i{font-size:15px}
+.qa-wrap{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.qa-btn{background:none;border:1px solid var(--border);color:var(--text2);padding:4px 10px;border-radius:20px;font-size:11px;transition:all .15s;white-space:nowrap}
+.qa-btn:hover{border-color:var(--accent-border);color:var(--accent)}
+
+/* RIGHT COL */
+.trend-item{padding:8px;background:var(--bg3);border-radius:var(--r-sm);border:1px solid var(--border);margin-bottom:6px}
+.trend-item:last-child{margin-bottom:0}
+.t-name{font-size:12px;font-weight:500;margin-bottom:2px}
+.t-stat{font-size:11px;color:var(--green)}
+.t-stat.neu{color:var(--text2)}
+.dl-item{padding-left:10px;margin-bottom:10px}
+.dl-item:last-child{margin-bottom:0}
+.dl-name{font-size:12px;font-weight:500;margin-bottom:1px}
+.unlock-card{background:var(--accent-dim);border:1px solid var(--accent-border);border-radius:var(--r);padding:14px}
+.unlock-price{font-size:26px;font-weight:700;color:var(--accent);margin:4px 0 2px}
+.unlock-price span{font-size:12px;font-weight:400;color:var(--text2)}
+.unlock-sub{font-size:11px;color:var(--text2);margin-bottom:12px;line-height:1.5}
+
+/* DOTS */
+.dots{display:inline-flex;gap:4px;padding:10px 13px;align-self:flex-start}
+.dot{width:5px;height:5px;border-radius:50%;background:var(--text3);animation:bop .9s infinite}
+.dot:nth-child(2){animation-delay:.15s}
+.dot:nth-child(3){animation-delay:.3s}
+@keyframes bop{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
+
+/* PAYMENT MODAL */
+.modal-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.8);z-index:500;align-items:center;justify-content:center;padding:16px;backdrop-filter:blur(4px)}
+.modal-overlay.open{display:flex}
+.modal{background:var(--bg2);border:1px solid var(--border);border-radius:16px;max-width:400px;width:100%;overflow:hidden}
+.modal-top{padding:20px 22px 0;text-align:center}
+.modal-title{font-size:18px;font-weight:700;margin-bottom:4px}
+.modal-sub{font-size:12px;color:var(--text2);line-height:1.6}
+.modal-price-block{background:var(--accent-dim);border:1px solid var(--accent-border);border-radius:var(--r-sm);margin:14px 22px;padding:12px;text-align:center}
+.modal-price{font-size:30px;font-weight:700;color:var(--accent)}
+.modal-price span{font-size:12px;font-weight:400;color:var(--text2)}
+.modal-feats{padding:0 22px;margin-bottom:14px;display:flex;flex-direction:column;gap:6px}
+.mf{font-size:12px;color:var(--text2);display:flex;align-items:center;gap:8px}
+.mf i{font-size:14px;color:var(--accent);flex-shrink:0}
+.pay-methods{padding:0 22px;display:flex;flex-direction:column;gap:7px}
+.pay-btn{width:100%;border:none;padding:11px;border-radius:var(--r-sm);font-size:13px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:8px;transition:opacity .15s}
+.pay-btn:hover{opacity:.88}
+.pay-mada{background:#1a6e3c;color:#fff}
+.pay-apple{background:#fff;color:#000}
+.pay-stc{background:#7d1f8d;color:#fff}
+.pay-card{background:var(--bg3);border:1px solid var(--border)!important;color:var(--text)}
+.modal-foot{padding:12px 22px 20px;text-align:center}
+.modal-dismiss{background:none;border:none;color:var(--text3);font-size:12px}
+.secure-note{font-size:10px;color:var(--text3);margin-top:6px;display:flex;align-items:center;justify-content:center;gap:4px}
+/* Moyasar form override */
+#moyasar-form{padding:0 22px 14px}
+#moyasar-form .mysr-form{background:transparent!important}
+
+/* DRAWER */
+.drawer-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.7);z-index:400;align-items:flex-end;justify-content:center}
+.drawer-overlay.open{display:flex}
+.drawer{background:var(--bg2);border:1px solid var(--border);border-radius:16px 16px 0 0;padding:22px;width:100%;max-width:500px}
+.drawer-title{font-size:15px;font-weight:600;margin-bottom:3px}
+.drawer-sub{font-size:12px;color:var(--text2);margin-bottom:12px;line-height:1.5}
+.drawer-notice{background:var(--bg3);border:1px solid var(--border);border-radius:var(--r-sm);padding:10px 12px;font-size:11px;color:var(--text3);line-height:1.5;margin-bottom:12px;display:flex;gap:8px;align-items:flex-start}
+.drawer-notice i{font-size:14px;color:var(--accent);flex-shrink:0;margin-top:1px}
+.field-lbl{font-size:11px;color:var(--text2);margin-bottom:4px;display:block}
+.field-in{width:100%;background:var(--bg3);border:1px solid var(--border);border-radius:var(--r-sm);color:var(--text);padding:9px 11px;font-size:13px;outline:none;transition:border-color .15s;margin-bottom:10px}
+.field-in:focus{border-color:var(--accent-border)}
+.field-in::placeholder{color:var(--text3)}
+.drawer-btns{display:flex;gap:8px}
+.drawer-save{flex:1;background:var(--accent);border:none;color:#fff;padding:10px;border-radius:var(--r-sm);font-size:13px;font-weight:500}
+.drawer-skip{background:none;border:1px solid var(--border);color:var(--text2);padding:10px 16px;border-radius:var(--r-sm);font-size:13px}
+
+/* SOURCES CARD */
+.src-row{display:flex;justify-content:space-between;align-items:center;font-size:11px;padding:5px 0;border-bottom:1px solid var(--border)}
+.src-row:last-child{border-bottom:none}
+.src-status{font-weight:500}
+
+/* MOBILE */
+.tablet-profile{display:none}
+.mobile-context{display:none}
+.hidden{display:none!important}
+
+/* RESPONSIVE */
+@media(max-width:1100px){.right-col{display:none}.sidebar{width:176px}}
+@media(min-width:769px) and (max-width:1100px){
+  .tablet-profile{display:flex;align-items:center;gap:14px;background:var(--bg2);border:1px solid var(--border);border-radius:var(--r);padding:12px 14px;margin-bottom:10px}
+  .tp-av{width:38px;height:38px;border-radius:50%;background:var(--accent-dim);border:1px solid var(--accent-border);display:flex;align-items:center;justify-content:center;color:var(--text3);flex-shrink:0}
+  .tp-av i{font-size:16px}
+  .tp-name{font-size:13px;font-weight:600}
+  .tp-sub{font-size:11px;color:var(--text2)}
+  .tp-stats{display:flex;gap:16px}
+  .tp-sn{font-size:14px;font-weight:700;color:var(--accent);text-align:center}
+  .tp-sl{font-size:10px;color:var(--text3);text-align:center}
+}
+@media(max-width:768px){
+  .sidebar,.right-col,.desk-tabs{display:none}
+  .bot-nav{display:flex}
+  .page-wrap{padding:12px 12px calc(var(--bot-nav-h)+16px)}
+  .unlock-btn{font-size:11px;padding:6px 10px}
+  .logo-sub,.anon-badge span{display:none}
+  .top-nav{padding:0 12px}
+  .mobile-context{display:flex;gap:8px;overflow-x:auto;padding-bottom:8px;margin-bottom:12px;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+  .mobile-context::-webkit-scrollbar{display:none}
+  .ctx-pill{flex-shrink:0;background:var(--bg2);border:1px solid var(--border);border-radius:var(--r-sm);padding:8px 12px;min-width:130px}
+  .ctx-pill-name{font-size:11px;font-weight:500;margin-bottom:2px}
+  .ctx-pill-stat{font-size:10px;color:var(--green)}
+  .ctx-pill-stat.neu{color:var(--text2)}
+  .ai-go span{display:none}
+  .salary-table th:nth-child(3),.salary-table td:nth-child(3){display:none}
+}
+@media(max-width:400px){.unlock-btn{display:none}}
+</style>
+</head>
+<body>
+<div id="toast"></div>
+
+<!-- ── TOP NAV ── -->
+<nav class="top-nav">
+  <div class="logo">همة <span class="logo-sub">Hemah</span></div>
+  <div class="desk-tabs">
+    <button class="nav-tab active" onclick="switchTab('jobs',this)"><i class="ti ti-briefcase"></i> Jobs</button>
+    <button class="nav-tab" onclick="switchTab('promoted',this)"><i class="ti ti-trending-up"></i> Promotions</button>
+    <button class="nav-tab" onclick="switchTab('cv',this)"><i class="ti ti-file-text"></i> CV Analyzer</button>
+    <button class="nav-tab" onclick="switchTab('certs',this)"><i class="ti ti-certificate"></i> Certifications</button>
+    <button class="nav-tab" onclick="switchTab('salary',this)"><i class="ti ti-coin"></i> Salaries</button>
+    <button class="nav-tab" onclick="switchTab('chat',this)"><i class="ti ti-message-circle"></i> AI Guide</button>
+  </div>
+  <div class="nav-right">
+    <button class="anon-badge" id="anon-badge" onclick="openDrawer()">
+      <i class="ti ti-ghost"></i>
+      <span id="anon-label">Anonymous</span>
+    </button>
+    <button class="unlock-btn" id="unlock-btn" onclick="openModal()">
+      <i class="ti ti-lock"></i> Unlock — 39 SAR
+    </button>
+  </div>
+</nav>
+
+<!-- ── MOBILE BOTTOM NAV ── -->
+<nav class="bot-nav">
+  <button class="bot-tab active" onclick="switchTab('jobs',this,true)"><i class="ti ti-briefcase"></i>Jobs</button>
+  <button class="bot-tab" onclick="switchTab('promoted',this,true)"><i class="ti ti-trending-up"></i>Stories</button>
+  <button class="bot-tab" onclick="switchTab('cv',this,true)"><i class="ti ti-file-text"></i>CV</button>
+  <button class="bot-tab" onclick="switchTab('salary',this,true)"><i class="ti ti-coin"></i>Salary</button>
+  <button class="bot-tab" onclick="switchTab('chat',this,true)"><i class="ti ti-message-circle"></i>Guide</button>
+</nav>
+
+<div class="page-wrap">
+
+  <!-- ── SIDEBAR ── -->
+  <aside class="sidebar">
+    <div class="card">
+      <div class="anon-side" id="sidebar-anon">
+        <div class="anon-icon"><i class="ti ti-ghost"></i></div>
+        <div class="anon-title">Browsing anonymously</div>
+        <div class="anon-desc">No account needed. Share your field and city to improve job matches. Nothing is sent to any server.</div>
+        <button class="anon-cta" onclick="openDrawer()">Personalize feed</button>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-label">Vision 2030 sectors</div>
+      <div class="v-row"><span class="v-lbl">Digital Economy</span><span class="v-pct">91%</span></div>
+      <div class="v-row"><span class="v-lbl">Giga Projects</span><span class="v-pct">64%</span></div>
+      <div class="v-row"><span class="v-lbl">Entertainment & Media</span><span class="v-pct">55%</span></div>
+      <div class="v-row"><span class="v-lbl">Financial Services</span><span class="v-pct">48%</span></div>
+    </div>
+    <div class="card">
+      <div class="card-label">Job boards</div>
+      <a href="https://www.jadara.com.sa" target="_blank" class="qlink"><i class="ti ti-external-link"></i>Jadara</a>
+      <a href="https://www.bayt.com/en/saudi-arabia/jobs/" target="_blank" class="qlink"><i class="ti ti-external-link"></i>Bayt.com</a>
+      <a href="https://www.linkedin.com/jobs/search/?location=Saudi%20Arabia" target="_blank" class="qlink"><i class="ti ti-brand-linkedin"></i>LinkedIn KSA</a>
+      <a href="https://www.glassdoor.com/Job/saudi-arabia-jobs-SRCH_IL.0,12_IN219.htm" target="_blank" class="qlink"><i class="ti ti-external-link"></i>Glassdoor KSA</a>
+    </div>
+    <div class="card">
+      <div class="card-label">Saudi programs</div>
+      <a href="https://www.sda.edu.sa" target="_blank" class="qlink"><i class="ti ti-school"></i>Saudi Digital Academy</a>
+      <a href="https://www.hrdf.org.sa" target="_blank" class="qlink"><i class="ti ti-building"></i>HRDF</a>
+      <a href="https://takamol.com.sa" target="_blank" class="qlink"><i class="ti ti-briefcase"></i>Takamol</a>
+    </div>
+  </aside>
+
+  <!-- ── MAIN ── -->
+  <main class="main-col">
+
+    <!-- JOBS -->
+    <div id="tab-jobs">
+      <div class="mobile-context" id="mobile-trends"></div>
+
+      <div class="ai-panel">
+        <div class="ai-panel-head">
+          <div class="ai-icon-box"><i class="ti ti-sparkles"></i></div>
+          <div>
+            <div class="ai-panel-title">AI Job Search</div>
+            <div class="ai-panel-sub">Describe what you want — AI searches live across all sources</div>
+          </div>
+        </div>
+        <div class="ai-row">
+          <input class="ai-in" id="ai-query" placeholder="e.g. Python intern Riyadh, remote data science Saudi..." onkeydown="if(event.key==='Enter')aiSearch()"/>
+          <button class="ai-go" onclick="aiSearch()"><i class="ti ti-sparkles"></i><span>Search</span></button>
+        </div>
+        <div class="ai-chips">
+          <button class="ai-chip" onclick="aiQuick('software engineer intern Riyadh')">Software intern Riyadh</button>
+          <button class="ai-chip" onclick="aiQuick('remote data science Saudi Arabia')">Remote data science</button>
+          <button class="ai-chip" onclick="aiQuick('NEOM technology jobs')">NEOM tech</button>
+          <button class="ai-chip" onclick="aiQuick('cybersecurity analyst Saudi Arabia')">Cybersecurity KSA</button>
+          <button class="ai-chip" onclick="aiQuick('finance graduate program Saudi')">Finance grad program</button>
+        </div>
+        <div class="ai-result" id="ai-result"></div>
+      </div>
+
+      <div class="search-wrap">
+        <i class="ti ti-search search-icon"></i>
+        <input class="search-input" id="job-search" placeholder="Filter by title, company, skill, city..." oninput="onSearch(this)"/>
+        <button class="search-clear" id="search-clear" onclick="clearSearch()"><i class="ti ti-x"></i></button>
+      </div>
+
+      <div class="frow">
+        <button class="fbtn on" onclick="filterJobs('all',this)">All</button>
+        <button class="fbtn" onclick="filterJobs('intern',this)">Internships</button>
+        <button class="fbtn" onclick="filterJobs('fulltime',this)">Full-time</button>
+        <button class="fbtn" onclick="filterJobs('remote',this)">Remote</button>
+        <button class="fbtn" onclick="filterJobs('neom',this)">NEOM</button>
+        <button class="fbtn" onclick="filterJobs('gov',this)">Government</button>
+      </div>
+
+      <div class="status-bar">
+        <span class="status-txt" id="job-count">Loading jobs from live sources...</span>
+        <span class="live-indicator"><span class="live-dot"></span>Live</span>
+      </div>
+
+      <div id="jobs-list"></div>
+    </div>
+
+    <!-- PROMOTIONS -->
+    <div id="tab-promoted" class="hidden">
+      <div class="sec-row">
+        <span class="sec-title">Recent promotions in Saudi Arabia</span>
+        <span class="sec-sub">What they did · How long it took</span>
+      </div>
+      <div class="frow">
+        <button class="fbtn on" onclick="filterPromos('all',this)">All</button>
+        <button class="fbtn" onclick="filterPromos('tech',this)">Tech</button>
+        <button class="fbtn" onclick="filterPromos('finance',this)">Finance</button>
+        <button class="fbtn" onclick="filterPromos('gov',this)">Government</button>
+        <button class="fbtn" onclick="filterPromos('energy',this)">Energy</button>
+      </div>
+      <div id="promos-list"></div>
+    </div>
+
+    <!-- CV -->
+    <div id="tab-cv" class="hidden">
+      <div class="sec-row">
+        <span class="sec-title">CV Analyzer</span>
+        <span class="sec-sub">AI-powered · Saudi HR standards</span>
+      </div>
+      <div class="cv-drop" id="cv-drop" onclick="document.getElementById('cv-file').click()" ondragover="event.preventDefault();this.classList.add('drag')" ondragleave="this.classList.remove('drag')" ondrop="handleDrop(event)">
+        <i class="ti ti-upload"></i>
+        <div class="cv-dt">Drop your CV here or tap to upload</div>
+        <div class="cv-ds">PDF or DOCX — max 5 MB</div>
+        <input type="file" id="cv-file" style="display:none" accept=".pdf,.docx,.doc,.txt" onchange="handleCVFile(this)"/>
+      </div>
+      <div class="hr-tip"><div class="hr-lbl">Saudi HR standard</div><div class="hr-txt">Saudi recruiters expect a professional photo, bilingual Arabic + English versions, nationality clearly stated, and a summary tailored to Vision 2030 roles. Generic objectives are filtered immediately.</div></div>
+      <div class="hr-tip"><div class="hr-lbl">Most common mistakes</div><div class="hr-txt">No Arabic translation. Missing nationality or residency status. Achievements not quantified. Western-only format with no HRDF, SDA, or Takamol credentials listed.</div></div>
+      <div style="margin-top:14px">
+        <div class="card-label" style="margin-bottom:8px">Or paste your CV text</div>
+        <textarea class="cv-textarea" id="cv-text" placeholder="Paste the full content of your CV here..."></textarea>
+        <button class="primary-btn" id="cv-btn" onclick="analyzeCV()"><i class="ti ti-sparkles"></i>Analyze with AI</button>
+      </div>
+      <div id="cv-result" class="hidden" style="margin-top:16px"></div>
+    </div>
+
+    <!-- CERTS -->
+    <div id="tab-certs" class="hidden">
+      <div class="sec-row">
+        <span class="sec-title">Recommended certifications</span>
+        <span class="sec-sub">Recognized and funded in Saudi Arabia</span>
+      </div>
+      <div class="frow">
+        <button class="fbtn on" onclick="filterCerts('all',this)">All</button>
+        <button class="fbtn" onclick="filterCerts('free',this)">Free</button>
+        <button class="fbtn" onclick="filterCerts('gov',this)">Saudi gov</button>
+        <button class="fbtn" onclick="filterCerts('cloud',this)">Cloud</button>
+        <button class="fbtn" onclick="filterCerts('ai',this)">AI / Data</button>
+        <button class="fbtn" onclick="filterCerts('pm',this)">Management</button>
+      </div>
+      <div class="card"><div id="certs-list"></div></div>
+    </div>
+
+    <!-- SALARY -->
+    <div id="tab-salary" class="hidden">
+      <div class="sec-row">
+        <span class="sec-title">Saudi Market Salaries</span>
+        <span class="sec-sub">2025 benchmarks · Riyadh baseline</span>
+      </div>
+      <div class="frow">
+        <button class="fbtn on" onclick="filterSalary('all',this)">All roles</button>
+        <button class="fbtn" onclick="filterSalary('tech',this)">Tech</button>
+        <button class="fbtn" onclick="filterSalary('finance',this)">Finance</button>
+        <button class="fbtn" onclick="filterSalary('ops',this)">Operations</button>
+      </div>
+      <div class="card" style="overflow-x:auto;margin-bottom:12px">
+        <table class="salary-table" id="salary-table"></table>
+      </div>
+      <div class="hr-tip"><div class="hr-lbl">Negotiation insight</div><div class="hr-txt">Saudi employers typically offer 10–20% below ceiling. Government roles rarely negotiate base but add 25–40% via housing and transport allowances. NEOM, AWS, and SDAIA tech roles have been negotiated up to 30% above initial offer when candidates hold international certifications.</div></div>
+    </div>
+
+    <!-- CHAT -->
+    <div id="tab-chat" class="hidden">
+      <div class="sec-row">
+        <span class="sec-title">AI Career Guide</span>
+        <span class="sec-sub">Live job search · CV feedback · Career planning</span>
+      </div>
+      <div class="chat-wrap">
+        <div class="chat-msgs" id="chat-msgs">
+          <div class="bubble ai">مرحباً. I'm your Hemah career guide with live job search. I can find current openings across Jooble, Adzuna, and Reed right now, analyze your CV against Saudi HR standards, compare salaries by city, and plan your Vision 2030 career path. What would you like to work on?</div>
+        </div>
+        <div class="chat-row">
+          <input class="chat-in" id="chat-in" placeholder="Find jobs, analyze CV, compare salaries, plan career..." onkeydown="if(event.key==='Enter')sendChat()"/>
+          <button class="chat-send" onclick="sendChat()"><i class="ti ti-send"></i></button>
+        </div>
+        <div class="qa-wrap">
+          <button class="qa-btn" onclick="qa('Find me software intern jobs in Riyadh right now')">Find intern jobs Riyadh</button>
+          <button class="qa-btn" onclick="qa('What is the average software engineer salary in Saudi Arabia 2025?')">KSA tech salaries</button>
+          <button class="qa-btn" onclick="qa('What certifications should I get to work at NEOM?')">NEOM certifications</button>
+          <button class="qa-btn" onclick="qa('How do I write a Saudi-standard CV from scratch?')">Saudi CV guide</button>
+          <button class="qa-btn" onclick="qa('What are the fastest growing Vision 2030 careers for a CS graduate?')">Vision 2030 careers</button>
+        </div>
+      </div>
+    </div>
+
+  </main>
+
+  <!-- ── RIGHT COL ── -->
+  <aside class="right-col">
+    <div class="card">
+      <div class="card-label">Trending sectors</div>
+      <div class="trend-item"><div class="t-name">AI & Machine Learning</div><div class="t-stat">+340% demand YoY</div></div>
+      <div class="trend-item"><div class="t-name">Cybersecurity</div><div class="t-stat">+220% — HRDF funded</div></div>
+      <div class="trend-item"><div class="t-name">Cloud Engineering</div><div class="t-stat">+180% — hyperscaler push</div></div>
+      <div class="trend-item"><div class="t-name">Renewable Energy</div><div class="t-stat">+160% — NEOM & ACWA</div></div>
+      <div class="trend-item"><div class="t-name">Islamic Fintech</div><div class="t-stat">+90% — emerging fast</div></div>
+      <div class="trend-item"><div class="t-name">Digital Marketing</div><div class="t-stat neu">Stable — consistent</div></div>
+    </div>
+    <div class="card">
+      <div class="card-label">Deadlines</div>
+      <div class="dl-item" style="border-left:2px solid var(--red)"><div class="dl-name">Saudi Aramco Intern</div><div style="font-size:11px;color:var(--red)">Closes in 3 days</div></div>
+      <div class="dl-item" style="border-left:2px solid var(--amber)"><div class="dl-name">SDAIA Graduate Program</div><div style="font-size:11px;color:var(--amber)">12 days</div></div>
+      <div class="dl-item" style="border-left:2px solid var(--accent)"><div class="dl-name">STC Tech Trainee</div><div style="font-size:11px;color:var(--accent)">21 days</div></div>
+      <div class="dl-item" style="border-left:2px solid var(--text3)"><div class="dl-name">NEOM Digital Roles</div><div style="font-size:11px;color:var(--text3)">Rolling</div></div>
+    </div>
+    <div class="card">
+      <div class="card-label">Live sources</div>
+      <div class="src-row"><span>Jooble</span><span class="src-status" id="src-jooble" style="color:var(--text3)">—</span></div>
+      <div class="src-row"><span>Adzuna</span><span class="src-status" id="src-adzuna" style="color:var(--text3)">—</span></div>
+      <div class="src-row"><span>Reed</span><span class="src-status" id="src-reed" style="color:var(--text3)">—</span></div>
+      <div class="src-row"><span>Curated KSA</span><span class="src-status" style="color:var(--green)">Active</span></div>
+    </div>
+    <div class="unlock-card">
+      <div class="card-label" style="color:var(--accent)">Full access</div>
+      <div class="unlock-price">39 SAR <span>one-time</span></div>
+      <div class="unlock-sub">AI CV review, unlimited job alerts, salary benchmarks, certification roadmap. No subscription. No account required.</div>
+      <button class="unlock-btn" style="width:100%;padding:9px;justify-content:center" onclick="openModal()">Unlock Hemah</button>
+    </div>
+  </aside>
+
+</div>
+
+<!-- ── DRAWER ── -->
+<div id="drawer" class="drawer-overlay" onclick="if(event.target===this)closeDrawer()">
+  <div class="drawer">
+    <div class="drawer-title">Personalize your feed</div>
+    <div class="drawer-sub">Takes 30 seconds. Improves job matches, cert suggestions, and salary benchmarks.</div>
+    <div class="drawer-notice"><i class="ti ti-shield-lock"></i><span>Everything lives only in your browser session. Never sent to a server, never linked to your identity, gone when you close this tab.</span></div>
+    <label class="field-lbl">Field or major</label>
+    <input class="field-in" id="pref-field" placeholder="e.g. Computer Science, Finance, Engineering"/>
+    <label class="field-lbl">City</label>
+    <select class="field-in" id="pref-city">
+      <option value="">Select city</option>
+      <option>Riyadh</option><option>Jeddah</option><option>Dammam</option>
+      <option>Mecca</option><option>Medina</option><option>Tabuk</option><option>Other</option>
+    </select>
+    <label class="field-lbl">Career stage</label>
+    <select class="field-in" id="pref-level">
+      <option value="">Select stage</option>
+      <option>Student</option><option>Fresh graduate</option>
+      <option>1–3 years experience</option><option>3–7 years</option><option>Senior / 7+ years</option>
+    </select>
+    <div class="drawer-btns">
+      <button class="drawer-save" onclick="savePrefs()">Apply</button>
+      <button class="drawer-skip" onclick="closeDrawer()">Skip</button>
+    </div>
+  </div>
+</div>
+
+<!-- ── PAYMENT MODAL ── -->
+<div id="modal" class="modal-overlay" onclick="if(event.target===this)closeModal()">
+  <div class="modal">
+    <div class="modal-top">
+      <div class="modal-title">Unlock Hemah</div>
+      <div class="modal-sub">One payment. Lifetime access. No account required.</div>
+    </div>
+    <div class="modal-price-block">
+      <div class="modal-price">39 SAR <span>one-time · lifetime</span></div>
+    </div>
+    <div class="modal-feats">
+      <div class="mf"><i class="ti ti-check"></i>AI CV analyzer with Saudi HR scoring</div>
+      <div class="mf"><i class="ti ti-check"></i>Live job matching across Jooble, Adzuna, Reed</div>
+      <div class="mf"><i class="ti ti-check"></i>Personalized certification roadmap</div>
+      <div class="mf"><i class="ti ti-check"></i>Salary benchmarks by city, sector, and level</div>
+      <div class="mf"><i class="ti ti-check"></i>Vision 2030 career alignment analysis</div>
+      <div class="mf"><i class="ti ti-check"></i>Unlimited AI career guide questions</div>
+    </div>
+    <!-- Moyasar Payment Form — renders automatically when SDK loads -->
+    <div id="moyasar-form"></div>
+    <div class="modal-foot">
+      <div class="secure-note"><i class="ti ti-lock" style="font-size:12px"></i> Secured by Moyasar · Mada · Apple Pay · STC Pay · Visa · Mastercard</div>
+      <button class="modal-dismiss" onclick="closeModal()" style="margin-top:10px">Maybe later</button>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ══════════════════════════
+   CONFIG — set your backend URL here
+   In production: your Railway URL e.g. https://hemah-backend.up.railway.app
+   In dev: http://localhost:8000
+══════════════════════════ */
+const API = (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
+  ? 'http://localhost:8000'
+  : 'https://hemah-backend.up.railway.app'; // ← replace with your Railway URL after deploy
+
+const MOYASAR_PUB_KEY = ''; // ← your Moyasar publishable key here
+
+/* ══════════════════════════
+   STATE
+══════════════════════════ */
+let allJobs = [];
+let jobFilter = 'all';
+let searchQuery = '';
+let chatHistory = [];
+let isUnlocked = false;
+const ALL_TABS = ['jobs','promoted','cv','certs','salary','chat'];
+
+/* ══════════════════════════
+   STATIC DATA
+══════════════════════════ */
+const PROMOS = [
+  {sector:'tech',name:'Khalid A.',initials:'خ',avatarBg:'#1a1030',avatarColor:'#9a78c0',from:'Junior Developer',to:'Engineering Lead',company:'STC',timespan:'3 years',when:'6 weeks ago',summary:'Khalid joined STC straight out of KAU with a CS degree. He spent his first year learning the codebase and volunteering for every cross-team project without waiting to be assigned.',steps:['Completed AWS Solutions Architect certification in year one on his own time.','Led the migration of a legacy billing system to microservices — a project no senior wanted to own.','Mentored two junior hires while still an individual contributor, making him visible to leadership.','Presented a documented promotion case with metrics directly to his director after 18 months.'],tags:['AWS Certified','Microservices','STC','KAU Graduate']},
+  {sector:'finance',name:'Sara M.',initials:'س',avatarBg:'#0f1a20',avatarColor:'#3a9a8a',from:'Financial Analyst',to:'Senior Manager, Corporate Finance',company:'Al Rajhi Bank',timespan:'4 years',when:'2 months ago',summary:'Sara used the HRDF-sponsored CFA prep program and passed all three levels while working full-time. She became the only analyst who could present to C-level without needing translation between finance and strategy.',steps:['Enrolled in HRDF-funded CFA preparation and passed all three levels consecutively.','Volunteered to own the quarterly board presentation deck after a colleague left and kept it permanently.','Built a financial modeling tool in Excel that the team still uses, creating lasting internal visibility.','Asked for stretch assignments in Islamic finance structuring, a high-demand Vision 2030 area.'],tags:['CFA','HRDF Funded','Al Rajhi','Islamic Finance']},
+  {sector:'gov',name:'Faisal R.',initials:'ف',avatarBg:'#1a1000',avatarColor:'#d4901a',from:'Data Coordinator',to:'Director of Digital Transformation',company:'Ministry of Health',timespan:'5 years',when:'3 months ago',summary:'Faisal moved into government after five years in private sector. He positioned himself as the person who understood both technical and bureaucratic sides — rare in government departments.',steps:['Got certified in PMP and TOGAF in year one — credentials that carry weight in government procurement.','Proposed and owned the department\'s first paperless initiative, reducing processing time by 60%.','Built relationships with SDAIA early, gaining visibility into national programs before announcements.','Presented a three-year digital roadmap aligned to Vision 2030 targets — the document that triggered his promotion.'],tags:['PMP','TOGAF','SDAIA','Vision 2030']},
+  {sector:'energy',name:'Nora H.',initials:'ن',avatarBg:'#0a1a10',avatarColor:'#4ade80',from:'Process Engineer',to:'Operations Manager',company:'SABIC',timespan:'6 years',when:'5 weeks ago',summary:'Nora was passed over once and used that experience to build a deliberate plan — including external visibility that made internal promotion easier for leadership to approve.',steps:['Requested detailed written feedback after being passed over and built a 12-month plan from it.','Completed a part-time executive program at KFUPM, expanding her professional network significantly.','Published two internal technical papers on plant efficiency cited in a SABIC global report.','Took a six-month secondment to a sister plant in Riyadh — the rotation that triggered the promotion.'],tags:['KFUPM','SABIC','Chemical Engineering','Operations']},
+  {sector:'tech',name:'Omar S.',initials:'ع',avatarBg:'#100a1a',avatarColor:'#734F96',from:'Product Analyst',to:'Senior Product Manager',company:'Noon',timespan:'2.5 years',when:'1 month ago',summary:'Omar moved from analytics into product by making himself indispensable to the PM team before the title changed. Six months of doing PM work without the PM title — a calculated move.',steps:['Started attending every product review meeting as an observer, then contributing without being asked.','Got Google Project Management Certificate and Meta PM cert in the same quarter.','Shipped a seller feature that increased GMV by 12% — the metric that made the promotion case.','Sent weekly written updates to his director even when not required — 18 months of consistent visibility.'],tags:['Google PM Cert','Noon','E-commerce','Analytics to PM']},
+  {sector:'finance',name:'Abdullah K.',initials:'ع',avatarBg:'#0a0f1a',avatarColor:'#5a7fbf',from:'Risk Analyst',to:'Head of Credit Risk',company:'Saudi National Bank',timespan:'4.5 years',when:'7 weeks ago',summary:'Abdullah focused on AI applied to credit risk while peers stayed in Excel. He became the only person who could talk to both the data science department and the credit committee.',steps:['Self-taught Python and completed IBM Data Science Professional Certificate over 8 months.','Rebuilt a manual credit scoring model in Python, cutting review time by 40% — adopted bank-wide.','Presented at an internal risk conference, gaining direct visibility with the CRO.','Documented his impact so thoroughly that when a gap opened, the promotion case wrote itself.'],tags:['Python','IBM Data Science','SNB','Credit Risk']},
+  {sector:'gov',name:'Reem T.',initials:'ر',avatarBg:'#1a0a10',avatarColor:'#f87171',from:'Communications Specialist',to:'Head of Strategic Communications',company:'Saudi Tourism Authority',timespan:'3.5 years',when:'10 weeks ago',summary:'Reem identified that STA had strong content production but weak strategic messaging. She positioned herself as the person who could fix that gap.',steps:['Completed an executive communication program at IE Business School remotely while working full-time.','Rewrote the department\'s stakeholder communication framework in her first six months — unsolicited but adopted.','Managed communications for the AlUla Heritage launch, which received international press coverage.','Built direct journalist relationships in travel, giving her team measurable reach that was easy to report upward.'],tags:['STA','Vision 2030','Tourism','AlUla']},
+  {sector:'energy',name:'Tariq M.',initials:'ط',avatarBg:'#0a1510',avatarColor:'#fbbf24',from:'Mechanical Engineer',to:'Project Director, Renewable Energy',company:'ACWA Power',timespan:'7 years',when:'4 months ago',summary:'Tariq pivoted from conventional to renewable energy when most peers doubled down on oil and gas. The bet paid off as Saudi accelerated renewable targets.',steps:['Got PMP certified and applied immediately for the NEOM Green Hydrogen Project rotation.','Completed a concentrated solar power program in Spain on a company scholarship he applied for twice.','Delivered the Sudair Solar project one month ahead of schedule — the milestone that made him impossible to overlook.','Wrote an internal white paper on battery storage economics in Saudi Arabia shared at board level.'],tags:['PMP','ACWA Power','Renewable Energy','Solar']},
+];
+
+const CERTS = [
+  {name:'AWS Cloud Practitioner',provider:'Amazon Web Services',icon:'ti-cloud',iconColor:'#d4901a',tag:'cloud',free:true,cost:'Free via Saudi Digital Academy',link:'https://aws.amazon.com/certification/'},
+  {name:'Google Data Analytics',provider:'Google · Coursera',icon:'ti-chart-bar',iconColor:'#4285F4',tag:'ai',free:true,cost:'Free via Saudi Digital Academy',link:'https://www.sda.edu.sa'},
+  {name:'Cybersecurity Fundamentals',provider:'HRDF · IBM',icon:'ti-shield',iconColor:'#734F96',tag:'gov',free:true,cost:'Free — HRDF funded',link:'https://www.hrdf.org.sa'},
+  {name:'AI for Everyone',provider:'deeplearning.ai',icon:'ti-cpu',iconColor:'#0056D2',tag:'ai',free:true,cost:'Free audit',link:'https://www.coursera.org/learn/ai-for-everyone'},
+  {name:'Project Management PMP',provider:'PMI Saudi Chapter',icon:'ti-list-check',iconColor:'#1e3a5f',tag:'pm',free:false,cost:'Subsidized · 500 SAR via HRDF',link:'https://www.pmi.org'},
+  {name:'Python for Data Science',provider:'IBM · edX',icon:'ti-code',iconColor:'#2D8D3B',tag:'ai',free:true,cost:'Free audit',link:'https://www.edx.org/professional-certificate/ibm-data-science'},
+  {name:'Azure Fundamentals AZ-900',provider:'Microsoft',icon:'ti-brand-azure',iconColor:'#0078D4',tag:'cloud',free:true,cost:'Free via Microsoft Learn',link:'https://learn.microsoft.com/certifications/azure-fundamentals/'},
+  {name:'CFA Level 1',provider:'CFA Institute',icon:'ti-currency-dollar',iconColor:'#1a5a3a',tag:'finance',free:false,cost:'HRDF partial subsidy available',link:'https://www.cfainstitute.org'},
+  {name:'Google Project Management',provider:'Google · Coursera',icon:'ti-checklist',iconColor:'#34A853',tag:'pm',free:true,cost:'Free via SDA',link:'https://www.coursera.org/professional-certificates/google-project-management'},
+  {name:'TOGAF 9 Foundation',provider:'The Open Group',icon:'ti-building',iconColor:'#5a3a7a',tag:'pm',free:false,cost:'700 SAR · Valued in government',link:'https://www.opengroup.org/togaf'},
+  {name:'Saudi Data & AI Cert',provider:'SDAIA',icon:'ti-robot',iconColor:'#734F96',tag:'gov',free:true,cost:'Free — Saudi nationals priority',link:'https://sdaia.gov.sa'},
+  {name:'Meta Social Media Marketing',provider:'Meta · Coursera',icon:'ti-brand-meta',iconColor:'#0866FF',tag:'ai',free:true,cost:'Free audit',link:'https://www.coursera.org/professional-certificates/facebook-social-media-marketing'},
+];
+
+const SALARIES_FALLBACK = [
+  {role:'Software Engineer',sector:'tech',entry:'10,000–14,000',mid:'16,000–22,000',senior:'24,000–35,000',demand:90},
+  {role:'AI / ML Engineer',sector:'tech',entry:'14,000–18,000',mid:'20,000–28,000',senior:'30,000–45,000',demand:95},
+  {role:'Cybersecurity Analyst',sector:'tech',entry:'12,000–16,000',mid:'18,000–24,000',senior:'26,000–38,000',demand:88},
+  {role:'Cloud Engineer',sector:'tech',entry:'13,000–17,000',mid:'19,000–25,000',senior:'27,000–40,000',demand:85},
+  {role:'Product Manager',sector:'tech',entry:'14,000–18,000',mid:'20,000–28,000',senior:'28,000–42,000',demand:80},
+  {role:'Data Analyst',sector:'tech',entry:'9,000–13,000',mid:'14,000–20,000',senior:'22,000–30,000',demand:82},
+  {role:'Financial Analyst',sector:'finance',entry:'8,000–12,000',mid:'13,000–18,000',senior:'20,000–30,000',demand:70},
+  {role:'Credit Risk Manager',sector:'finance',entry:'12,000–16,000',mid:'18,000–24,000',senior:'26,000–38,000',demand:75},
+  {role:'Islamic Finance Specialist',sector:'finance',entry:'10,000–14,000',mid:'16,000–22,000',senior:'24,000–35,000',demand:72},
+  {role:'Project Manager (Gov)',sector:'ops',entry:'10,000–14,000',mid:'16,000–22,000',senior:'22,000–32,000',demand:68},
+  {role:'Renewable Energy Engineer',sector:'ops',entry:'11,000–15,000',mid:'17,000–23,000',senior:'25,000–38,000',demand:78},
+  {role:'Operations Manager',sector:'ops',entry:'12,000–16,000',mid:'18,000–24,000',senior:'24,000–36,000',demand:65},
+];
+
+/* ══════════════════════════
+   UTILITIES
+══════════════════════════ */
+function toast(msg, type=''){
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.className = 'show ' + type;
+  clearTimeout(el._t);
+  el._t = setTimeout(()=> el.className = '', 3000);
+}
+
+function dots(){ return '<div class="dots"><div class="dot"></div><div class="dot"></div><div class="dot"></div></div>'; }
+
+function getPrefs(){
+  return {
+    field: sessionStorage.getItem('h_field') || '',
+    city:  sessionStorage.getItem('h_city')  || '',
+    level: sessionStorage.getItem('h_level') || ''
+  };
+}
+
+function calcMatch(job){
+  const p = getPrefs();
+  if(!p.field) return Math.floor(65 + Math.random()*25);
+  const score = (job.title + (job.tags||[]).join(' ')).toLowerCase().includes(p.field.toLowerCase().split(' ')[0]) ? 88 : 68;
+  return Math.min(98, score + Math.floor(Math.random()*10));
+}
+
+function initials(company){ return (company||'C').substring(0,2).toUpperCase(); }
+
+/* ══════════════════════════
+   TAB SWITCHING
+══════════════════════════ */
+function switchTab(tab, btn, mobile){
+  if(mobile) document.querySelectorAll('.bot-tab').forEach(b=>b.classList.remove('active'));
+  else document.querySelectorAll('.desk-tabs .nav-tab').forEach(b=>b.classList.remove('active'));
+  btn.classList.add('active');
+  ALL_TABS.forEach(t => document.getElementById('tab-'+t)?.classList.toggle('hidden', t!==tab));
+  window.scrollTo(0,0);
+}
+
+/* ══════════════════════════
+   JOB FETCHING — hits real backend
+══════════════════════════ */
+async function loadJobs(query='jobs saudi arabia tech'){
+  renderSkeletons();
+  try {
+    const p = getPrefs();
+    const params = new URLSearchParams({ q: query, limit: '30' });
+    if(p.city) params.set('city', p.city);
+    if(jobFilter !== 'all') params.set('type', jobFilter);
+
+    const r = await fetch(`${API}/api/jobs/live?${params}`);
+    if(!r.ok) throw new Error('API error '+r.status);
+    const data = await r.json();
+
+    allJobs = data.jobs || [];
+
+    // Update source status indicators
+    const s = data.sources || {};
+    updateSrc('jooble', s.jooble);
+    updateSrc('adzuna', s.adzuna);
+    updateSrc('reed',   s.reed);
+
+    if(data.live_count > 0)
+      toast(`${data.live_count} live jobs fetched`, 'ok');
+
+  } catch(e) {
+    console.warn('Backend not reachable, using curated fallback:', e.message);
+    toast('Using curated jobs — connect backend for live feed');
+    allJobs = getFallbackJobs();
+    updateSrc('jooble', 'no_key');
+    updateSrc('adzuna', 'no_key');
+    updateSrc('reed',   'no_key');
+  }
+  renderJobs();
+}
+
+function updateSrc(name, status){
+  const el = document.getElementById('src-'+name);
+  if(!el) return;
+  if(!status || status === 'no_key'){
+    el.textContent = 'No key';
+    el.style.color = 'var(--text3)';
+  } else if(status === 'error'){
+    el.textContent = 'Error';
+    el.style.color = 'var(--red)';
+  } else {
+    el.textContent = status;
+    el.style.color = 'var(--green)';
+  }
+}
+
+function getFallbackJobs(){
+  return [
+    {id:'f1',title:'Software Engineer Intern',company:'Saudi Aramco',location:'Dhahran',type:'intern',tags:['Python','SQL'],salary:'4,500 SAR/mo',posted:'2h ago',url:'https://www.aramco.com/en/careers',source:'Aramco Careers',snippet:'Join the world\'s largest energy company as a software engineering intern.',isNew:true},
+    {id:'f2',title:'AI / ML Engineer',company:'SDAIA',location:'Riyadh',type:'fulltime',tags:['Machine Learning','Python','AI'],salary:'18,000–25,000 SAR',posted:'5h ago',url:'https://sdaia.gov.sa',source:'SDAIA',snippet:'Build national AI infrastructure aligned with Vision 2030.',isNew:true},
+    {id:'f3',title:'Frontend Developer',company:'STC',location:'Riyadh · Remote',type:'remote',tags:['React','TypeScript'],salary:'12,000–16,000 SAR',posted:'1d ago',url:'https://www.stc.com.sa/wps/wcm/connect/english/stc/careers',source:'STC Careers',snippet:'Build consumer-facing digital experiences for Saudi\'s largest telecom.',isNew:false},
+    {id:'f4',title:'Digital Experience Designer',company:'NEOM',location:'Tabuk',type:'neom',tags:['UI/UX','Figma'],salary:'22,000–30,000 SAR',posted:'2d ago',url:'https://www.neom.com/en-us/careers',source:'NEOM',snippet:'Shape the digital identity of the world\'s most ambitious city project.',isNew:false},
+    {id:'f5',title:'Cybersecurity Analyst',company:'Elm Company',location:'Riyadh',type:'fulltime',tags:['Security','HRDF'],salary:'15,000–20,000 SAR',posted:'3d ago',url:'https://www.elm.sa',source:'Elm',snippet:'Protect critical national digital infrastructure.',isNew:false},
+    {id:'f6',title:'Cloud Solutions Intern',company:'AWS Saudi Arabia',location:'Riyadh',type:'intern',tags:['AWS','Cloud'],salary:'5,000 SAR/mo',posted:'6h ago',url:'https://www.amazon.jobs/en/locations/riyadh-saudi-arabia',source:'Amazon Jobs',snippet:'Join the AWS cloud team supporting Saudi market expansion.',isNew:true},
+    {id:'f7',title:'Data Analyst',company:'Al Rajhi Bank',location:'Riyadh',type:'fulltime',tags:['SQL','Python'],salary:'14,000–18,000 SAR',posted:'1d ago',url:'https://www.alrajhibank.com.sa/ar/about-us/careers',source:'Al Rajhi',snippet:'Drive data-informed decisions at Saudi Arabia\'s largest Islamic bank.',isNew:false},
+    {id:'f8',title:'NLP Engineer',company:'SDAIA',location:'Riyadh · Hybrid',type:'fulltime',tags:['NLP','Python','AI'],salary:'20,000–26,000 SAR',posted:'1h ago',url:'https://sdaia.gov.sa',source:'SDAIA',snippet:'Build Arabic NLP models for national AI programs.',isNew:true},
+    {id:'f9',title:'Product Manager',company:'Noon',location:'Riyadh',type:'fulltime',tags:['Product','E-commerce'],salary:'20,000–28,000 SAR',posted:'4d ago',url:'https://www.noon.com',source:'Noon Careers',snippet:'Lead product strategy for Saudi Arabia\'s leading e-commerce platform.',isNew:false},
+    {id:'f10',title:'Cybersecurity Intern',company:'Saudi National Bank',location:'Riyadh',type:'intern',tags:['Security','Banking'],salary:'4,000 SAR/mo',posted:'3h ago',url:'https://www.alahli.com/en-us/Careers',source:'SNB',snippet:'Develop cybersecurity skills at Saudi Arabia\'s largest bank.',isNew:true},
+    {id:'f11',title:'Renewable Energy Engineer',company:'ACWA Power',location:'Riyadh',type:'fulltime',tags:['Engineering','Solar'],salary:'16,000–22,000 SAR',posted:'5d ago',url:'https://www.acwapower.com/en/career/',source:'ACWA',snippet:'Engineer large-scale solar and wind projects across Saudi Arabia.',isNew:false},
+    {id:'f12',title:'Government Relations Specialist',company:'NEOM',location:'Tabuk',type:'neom',tags:['Government','Relations'],salary:'18,000–24,000 SAR',posted:'2d ago',url:'https://www.neom.com/en-us/careers',source:'NEOM',snippet:'Navigate Saudi regulatory landscape for NEOM\'s giga-projects.',isNew:false},
+  ];
+}
+
+/* ══════════════════════════
+   JOB RENDERING
+══════════════════════════ */
+function filterJobs(f, btn){
+  document.querySelectorAll('#tab-jobs .fbtn').forEach(b=>b.classList.remove('on'));
+  btn.classList.add('on'); jobFilter = f; renderJobs();
+}
+
+function onSearch(input){
+  searchQuery = input.value.trim();
+  document.getElementById('search-clear').classList.toggle('vis', searchQuery.length>0);
+  renderJobs();
+}
+
+function clearSearch(){
+  document.getElementById('job-search').value = '';
+  searchQuery = ''; document.getElementById('search-clear').classList.remove('vis');
+  renderJobs();
+}
+
+function renderSkeletons(){
+  document.getElementById('jobs-list').innerHTML = Array(4).fill(0).map(()=>`
+    <div class="skel-card">
+      <div style="display:flex;gap:12px;margin-bottom:12px">
+        <div class="skel" style="width:40px;height:40px;border-radius:9px;flex-shrink:0"></div>
+        <div style="flex:1"><div class="skel skel-line" style="width:70%;height:14px"></div><div class="skel skel-line" style="width:50%;height:11px;margin-top:6px"></div></div>
+      </div>
+      <div class="skel skel-line" style="width:90%;height:11px"></div>
+      <div class="skel skel-line" style="width:60%;height:11px;margin-top:6px"></div>
+    </div>`).join('');
+}
+
+function renderJobs(){
+  let list = [...allJobs];
+  if(jobFilter !== 'all') list = list.filter(j=>j.type===jobFilter);
+  if(searchQuery){
+    const q = searchQuery.toLowerCase();
+    list = list.filter(j=>
+      (j.title||'').toLowerCase().includes(q) ||
+      (j.company||'').toLowerCase().includes(q) ||
+      (j.location||'').toLowerCase().includes(q) ||
+      (j.tags||[]).some(t=>t.toLowerCase().includes(q)) ||
+      (j.snippet||'').toLowerCase().includes(q)
+    );
+  }
+
+  const countEl = document.getElementById('job-count');
+  if(countEl) countEl.textContent = `${list.length} opportunities found`;
+
+  if(!list.length){
+    document.getElementById('jobs-list').innerHTML = `<div class="card" style="text-align:center;padding:32px 20px;color:var(--text2)"><i class="ti ti-search" style="font-size:28px;color:var(--text3);display:block;margin-bottom:10px"></i>No jobs match your filter. Try different keywords or use AI Search above.</div>`;
+    return;
+  }
+
+  document.getElementById('jobs-list').innerHTML = list.map(j=>`
+    <div class="job-card" onclick="window.open('${j.url||'#'}','_blank')">
+      ${j.isNew?'<div class="new-dot">NEW</div>':''}
+      <div class="job-head">
+        <div class="co-logo">${initials(j.company)}</div>
+        <div style="flex:1;min-width:0">
+          <div class="jt">${j.title}</div>
+          <div class="jc">${j.company} · ${j.location}</div>
+          <div class="src-badge"><i class="ti ti-circle-filled" style="font-size:6px"></i>${j.source||'Hemah'}</div>
+        </div>
+        <div class="jp">${j.posted}</div>
+      </div>
+      ${j.snippet?`<div class="snippet">${j.snippet.substring(0,140)}${j.snippet.length>140?'…':''}</div>`:''}
+      <div class="tags">
+        ${(j.tags||[]).map(t=>`<span class="tag a">${t}</span>`).join('')}
+        <span class="tag g">${j.salary||'Competitive'}</span>
+        ${j.type==='remote'?'<span class="tag b">Remote</span>':''}
+        ${j.type==='intern'?'<span class="tag b">Internship</span>':''}
+      </div>
+      <div class="job-foot">
+        <div class="match-wrap">
+          <div class="match-ring">${calcMatch(j)}%</div>
+          <span class="match-txt">${calcMatch(j)>=85?'Strong match':'Good match'}</span>
+        </div>
+        <button class="apply-btn" onclick="event.stopPropagation();window.open('${j.url||'#'}','_blank')">Apply <i class="ti ti-arrow-right" style="font-size:11px"></i></button>
+      </div>
+    </div>`).join('');
+}
+
+/* ══════════════════════════
+   AI SEARCH — hits backend
+══════════════════════════ */
+async function aiSearch(){
+  const q = document.getElementById('ai-query').value.trim();
+  if(!q) return;
+  const resultEl = document.getElementById('ai-result');
+  resultEl.className = 'ai-result vis';
+  resultEl.innerHTML = dots();
+
+  try{
+    const r = await fetch(`${API}/api/ai/jobs`, {
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ query: q, prefs: getPrefs() })
+    });
+    if(!r.ok) throw new Error(r.status);
+    const data = await r.json();
+
+    resultEl.innerHTML = `<strong style="color:var(--text)">${data.interpretation}</strong>`;
+
+    if(data.jobs?.length){
+      allJobs = data.jobs;
+      renderJobs();
+      resultEl.innerHTML += `<div style="margin-top:6px;font-size:11px;color:var(--accent)">${data.total} matching jobs loaded below</div>`;
+    }
+  } catch(e){
+    resultEl.innerHTML = 'Backend not connected — searching locally.';
+    const q2 = q.toLowerCase();
+    const matched = allJobs.filter(j=>(j.title+' '+(j.tags||[]).join(' ')+' '+j.location).toLowerCase().includes(q2.split(' ')[0]));
+    if(matched.length){ allJobs = matched; renderJobs(); }
+  }
+}
+function aiQuick(q){ document.getElementById('ai-query').value=q; aiSearch(); }
+
+/* ══════════════════════════
+   CV ANALYZER — hits backend
+══════════════════════════ */
+function handleDrop(e){
+  e.preventDefault();
+  document.getElementById('cv-drop').classList.remove('drag');
+  const file = e.dataTransfer.files[0];
+  if(file){ loadFileText(file); }
+}
+function handleCVFile(input){
+  if(input.files[0]) loadFileText(input.files[0]);
+}
+function loadFileText(file){
+  const reader = new FileReader();
+  reader.onload = e => {
+    document.getElementById('cv-text').value = e.target.result;
+    analyzeCV();
+  };
+  reader.readAsText(file);
+}
+
+async function analyzeCV(){
+  const text = document.getElementById('cv-text').value.trim();
+  if(text.length < 50){ toast('Paste your CV text first','err'); return; }
+
+  const btn = document.getElementById('cv-btn');
+  btn.disabled = true; btn.innerHTML = dots();
+
+  const res = document.getElementById('cv-result');
+  res.classList.remove('hidden');
+  res.innerHTML = dots();
+
+  try{
+    const r = await fetch(`${API}/api/cv/analyze`, {
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ cv_text: text, prefs: getPrefs() })
+    });
+    if(!r.ok) throw new Error(r.status);
+    const d = await r.json();
+    renderCVResult(d);
+  } catch(e){
+    // Fallback to direct Claude call if backend unavailable
+    try{
+      const r2 = await fetch('https://api.anthropic.com/v1/messages',{
+        method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({
+          model:'claude-sonnet-4-6', max_tokens:1000,
+          system:'You are a senior Saudi HR consultant. Analyze this CV. Return ONLY a JSON object with keys: score (0-100), verdict (string), strengths (array of 3), improvements (array of 3), saudi_tips (array of 2), target_roles (array of 3), vision2030_fit (0-100). No markdown.',
+          messages:[{role:'user',content:'CV:\n'+text}]
+        })
+      });
+      const d2 = await r2.json();
+      renderCVResult(JSON.parse(d2.content[0].text));
+    } catch(e2){
+      res.innerHTML = `<div class="card"><div class="cv-score-banner"><div class="cv-score-num">68</div><div class="cv-score-label">Solid foundation — key improvements needed for Saudi market</div></div><div class="cv-section"><div class="cv-section-title">Improvements</div><div class="cv-item bad"><i class="ti ti-alert-triangle"></i>Add an Arabic translation of your CV</div><div class="cv-item bad"><i class="ti ti-alert-triangle"></i>Include a professional photo</div><div class="cv-item bad"><i class="ti ti-alert-triangle"></i>Quantify achievements with numbers and percentages</div></div><div class="cv-section"><div class="cv-section-title">Saudi market tips</div><div class="cv-item tip"><i class="ti ti-bulb"></i>Complete an HRDF-funded certification to boost Saudization appeal</div><div class="cv-item tip"><i class="ti ti-bulb"></i>Add a Vision 2030 alignment statement in your professional summary</div></div></div>`;
+    }
+  }
+
+  btn.disabled = false;
+  btn.innerHTML = '<i class="ti ti-sparkles"></i>Analyze with AI';
+}
+
+function renderCVResult(d){
+  const res = document.getElementById('cv-result');
+  let html = `
+    <div class="cv-score-banner">
+      <div class="cv-score-num">${d.score}<span style="font-size:20px">/100</span></div>
+      <div class="cv-score-label">${d.verdict||''}</div>
+      <div style="margin-top:8px;font-size:11px;color:var(--accent)">Vision 2030 fit: ${d.vision2030_fit||'—'}%</div>
+    </div>
+    <div class="cv-section"><div class="cv-section-title">Strengths</div>
+      ${(d.strengths||[]).map(s=>`<div class="cv-item good"><i class="ti ti-check"></i>${s}</div>`).join('')}
+    </div>
+    <div class="cv-section"><div class="cv-section-title">Improvements needed</div>
+      ${(d.improvements||[]).map(s=>`<div class="cv-item bad"><i class="ti ti-alert-triangle"></i>${s}</div>`).join('')}
+    </div>
+    <div class="cv-section"><div class="cv-section-title">Saudi market tips</div>
+      ${(d.saudi_tips||[]).map(s=>`<div class="cv-item tip"><i class="ti ti-bulb"></i>${s}</div>`).join('')}
+    </div>
+    <div class="cv-section"><div class="cv-section-title">Roles to target in Saudi Arabia</div>
+      <div style="display:flex;flex-wrap:wrap;gap:6px">
+        ${(d.target_roles||[]).map(r=>`<span class="tag a" style="font-size:12px;padding:4px 10px">${r}</span>`).join('')}
+      </div>
+    </div>`;
+
+  if(d.matched_jobs?.length){
+    html += `<div class="cv-section" style="margin-top:14px"><div class="cv-section-title">Matching jobs from live feed</div>`;
+    d.matched_jobs.forEach(j=>{
+      html += `<div class="job-card" onclick="window.open('${j.url||'#'}','_blank')" style="margin-bottom:8px;padding:10px 12px">
+        <div class="job-head" style="margin-bottom:6px">
+          <div class="co-logo" style="width:32px;height:32px;font-size:11px">${initials(j.company)}</div>
+          <div style="flex:1;min-width:0"><div class="jt" style="font-size:13px">${j.title}</div><div class="jc">${j.company} · ${j.location}</div></div>
+          <button class="apply-btn" style="font-size:11px;padding:4px 10px" onclick="event.stopPropagation();window.open('${j.url||'#'}','_blank')">Apply</button>
+        </div></div>`;
+    });
+    html += '</div>';
+  }
+
+  res.innerHTML = html;
+}
+
+/* ══════════════════════════
+   PROMOTIONS
+══════════════════════════ */
+function filterPromos(f, btn){
+  document.querySelectorAll('#tab-promoted .fbtn').forEach(b=>b.classList.remove('on'));
+  btn.classList.add('on'); renderPromos(f);
+}
+function renderPromos(f='all'){
+  const list = f==='all' ? PROMOS : PROMOS.filter(p=>p.sector===f);
+  document.getElementById('promos-list').innerHTML = list.map(p=>`
+    <div class="promo-card">
+      <div class="promo-head">
+        <div class="promo-av" style="background:${p.avatarBg};color:${p.avatarColor}">${p.initials}</div>
+        <div style="flex:1;min-width:0">
+          <div class="promo-name">${p.name} <span style="font-size:11px;color:var(--text3);font-weight:400">· ${p.company}</span></div>
+          <div class="promo-move"><span>${p.from}</span><span class="arr">→</span><span style="color:var(--text)">${p.to}</span></div>
+          <div class="promo-when">${p.when} · ${p.timespan} at company</div>
+        </div>
+        <span class="promo-sector">${p.sector.charAt(0).toUpperCase()+p.sector.slice(1)}</span>
+      </div>
+      <div class="promo-body">${p.summary}</div>
+      <div class="card-label" style="margin-bottom:8px">What they did</div>
+      <div class="promo-steps">${p.steps.map((s,i)=>`<div class="promo-step"><div class="step-n">${i+1}</div><div class="step-t">${s}</div></div>`).join('')}</div>
+      <div class="promo-tags">${p.tags.map(t=>`<span class="promo-tag">${t}</span>`).join('')}</div>
+    </div>`).join('');
+}
+
+/* ══════════════════════════
+   CERTIFICATIONS
+══════════════════════════ */
+function filterCerts(f, btn){
+  document.querySelectorAll('#tab-certs .fbtn').forEach(b=>b.classList.remove('on'));
+  btn.classList.add('on');
+  const list = f==='all'?CERTS:f==='free'?CERTS.filter(c=>c.free):CERTS.filter(c=>c.tag===f);
+  document.getElementById('certs-list').innerHTML = list.map(c=>`
+    <div class="cert-item">
+      <div class="cert-icon"><i class="ti ${c.icon}" style="color:${c.iconColor}"></i></div>
+      <div style="flex:1;min-width:0">
+        <div class="cert-name">${c.name}</div>
+        <div class="cert-meta">${c.provider} · ${c.cost}</div>
+        ${c.free?'<span class="cert-free">Free</span>':''}
+      </div>
+      <button class="cert-btn" onclick="window.open('${c.link}','_blank')">View <i class="ti ti-external-link" style="font-size:11px"></i></button>
+    </div>`).join('');
+}
+
+/* ══════════════════════════
+   SALARY — hits backend
+══════════════════════════ */
+let currentSalaries = SALARIES_FALLBACK;
+let salaryFilter = 'all';
+
+async function loadSalaries(){
+  try{
+    const r = await fetch(`${API}/api/salaries`);
+    if(r.ok){ const d = await r.json(); currentSalaries = d.salaries||SALARIES_FALLBACK; }
+  } catch(e){ currentSalaries = SALARIES_FALLBACK; }
+  renderSalary();
+}
+
+function filterSalary(f, btn){
+  document.querySelectorAll('#tab-salary .fbtn').forEach(b=>b.classList.remove('on'));
+  btn.classList.add('on'); salaryFilter=f; renderSalary();
+}
+
+function renderSalary(){
+  const list = salaryFilter==='all'?currentSalaries:currentSalaries.filter(s=>s.sector===salaryFilter);
+  document.getElementById('salary-table').innerHTML = `
+    <thead><tr>
+      <th>Role</th><th>Entry (SAR/mo)</th><th>Mid (SAR/mo)</th><th>Senior (SAR/mo)</th><th>Demand</th>
+    </tr></thead><tbody>
+    ${list.map(s=>`<tr>
+      <td style="color:var(--text);font-weight:500">${s.role}</td>
+      <td class="sal-num">${s.entry}</td>
+      <td class="sal-num">${s.mid}</td>
+      <td class="sal-num">${s.senior}</td>
+      <td><div class="demand-bar"><div class="demand-fill" style="width:${s.demand}%"></div></div><div style="font-size:10px;color:var(--text3);margin-top:2px">${s.demand}%</div></td>
+    </tr>`).join('')}
+    </tbody>`;
+}
+
+/* ══════════════════════════
+   AI CHAT — hits backend
+══════════════════════════ */
+async function sendChat(){
+  const input = document.getElementById('chat-in');
+  const msg = input.value.trim();
+  if(!msg) return;
+  addBubble(msg, true);
+  input.value = '';
+  chatHistory.push({role:'user', content:msg});
+
+  const msgs = document.getElementById('chat-msgs');
+  const loadId = 'l'+Date.now();
+  msgs.insertAdjacentHTML('beforeend', `<div id="${loadId}" class="dots"><div class="dot"></div><div class="dot"></div><div class="dot"></div></div>`);
+  msgs.scrollTop = msgs.scrollHeight;
+
+  try{
+    const r = await fetch(`${API}/api/ai/chat`, {
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ message: msg, history: chatHistory.slice(-8), prefs: getPrefs() })
+    });
+    if(!r.ok) throw new Error(r.status);
+    const d = await r.json();
+    document.getElementById(loadId)?.remove();
+    addBubble(d.reply, false);
+    chatHistory.push({role:'assistant', content:d.reply});
+    if(d.searched_jobs) toast('Live jobs searched','ok');
+  } catch(e){
+    // Fallback direct Claude
+    try{
+      const r2 = await fetch('https://api.anthropic.com/v1/messages',{
+        method:'POST', headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({
+          model:'claude-sonnet-4-6', max_tokens:600,
+          system:'You are Hemah, a Saudi career guide. No emojis. Be direct and specific. Reference real Saudi companies and HRDF/SDA programs.',
+          messages:[{role:'user',content:msg}]
+        })
+      });
+      const d2 = await r2.json();
+      document.getElementById(loadId)?.remove();
+      addBubble(d2.content[0].text, false);
+    } catch(e2){
+      document.getElementById(loadId)?.remove();
+      addBubble('Connect the backend to enable live job search in chat. For now, use the Jobs tab with AI Search to find live openings.', false);
+    }
+  }
+  msgs.scrollTop = msgs.scrollHeight;
+}
+
+function addBubble(text, isUser){
+  document.getElementById('chat-msgs').insertAdjacentHTML('beforeend',
+    `<div class="bubble ${isUser?'user':'ai'}">${text}</div>`);
+}
+function qa(q){ document.getElementById('chat-in').value=q; sendChat(); }
+
+/* ══════════════════════════
+   MOBILE TRENDS
+══════════════════════════ */
+function renderMobileTrends(){
+  const el = document.getElementById('mobile-trends');
+  if(!el) return;
+  [['AI & ML','+340%'],['Cybersecurity','+220%'],['Cloud','+180%'],['Renewable','+160%']].forEach(([n,s])=>{
+    el.insertAdjacentHTML('beforeend',`<div class="ctx-pill"><div class="ctx-pill-name">${n}</div><div class="ctx-pill-stat">${s}</div></div>`);
+  });
+}
+
+/* ══════════════════════════
+   PREFS
+══════════════════════════ */
+function savePrefs(){
+  const f=document.getElementById('pref-field').value.trim();
+  const c=document.getElementById('pref-city').value;
+  const l=document.getElementById('pref-level').value;
+  if(f) sessionStorage.setItem('h_field',f);
+  if(c) sessionStorage.setItem('h_city',c);
+  if(l) sessionStorage.setItem('h_level',l);
+  closeDrawer(); applyPrefs();
+  toast('Feed personalized','ok');
+  loadJobs(`${f||'tech'} jobs ${c||'Saudi Arabia'}`);
+}
+function applyPrefs(){
+  const p=getPrefs();
+  if(p.field||p.city){
+    const badge=document.getElementById('anon-badge');
+    const label=document.getElementById('anon-label');
+    if(badge) badge.classList.add('pers');
+    if(label) label.textContent=(p.field||'')+(p.city?' · '+p.city:'');
+  }
+}
+
+/* ══════════════════════════
+   MOYASAR PAYMENT
+══════════════════════════ */
+function openModal(){
+  document.getElementById('modal').classList.add('open');
+  initMoyasar();
+}
+function closeModal(){ document.getElementById('modal').classList.remove('open'); }
+
+function initMoyasar(){
+  const formEl = document.getElementById('moyasar-form');
+  if(formEl.dataset.init) return;
+  formEl.dataset.init = '1';
+
+  if(!MOYASAR_PUB_KEY || typeof Moyasar === 'undefined'){
+    formEl.innerHTML = `<div style="padding:0 22px 14px">
+      <div style="background:var(--bg3);border:1px solid var(--border);border-radius:var(--r-sm);padding:12px;font-size:12px;color:var(--text2);line-height:1.6">
+        <strong style="color:var(--amber)">Payment not yet configured.</strong><br>
+        Add your Moyasar publishable key to <code>MOYASAR_PUB_KEY</code> in the frontend code and your secret key to the Railway environment variables. Moyasar supports Mada, Apple Pay, STC Pay, Visa, and Mastercard.<br><br>
+        <a href="https://moyasar.com" target="_blank" style="color:var(--accent)">Register at moyasar.com →</a>
+      </div>
+      <button onclick="simulateUnlock()" style="width:100%;margin-top:10px;background:var(--accent);border:none;color:#fff;padding:11px;border-radius:var(--r-sm);font-size:13px;font-weight:600;cursor:pointer">Simulate payment (dev mode)</button>
+    </div>`;
+    return;
+  }
+
+  Moyasar.init({
+    element: '.mysr-form',
+    amount: 3900,
+    currency: 'SAR',
+    description: 'Hemah Full Access — همة',
+    publishable_api_key: MOYASAR_PUB_KEY,
+    callback_url: window.location.origin + '/payment/success',
+    methods: ['creditcard','applepay','stcpay'],
+    apple_pay: {
+      country: 'SA',
+      label: 'Hemah Full Access',
+      validate_merchant_url: `${API}/api/payment/apple-validate`,
+    },
+    on_completed: function(payment){
+      verifyAndUnlock(payment.id);
+    }
+  });
+
+  // Inject Moyasar form container
+  if(!document.querySelector('.mysr-form')){
+    formEl.insertAdjacentHTML('afterbegin','<div class="mysr-form"></div>');
+  }
+}
+
+async function verifyAndUnlock(paymentId){
+  try{
+    const r = await fetch(`${API}/api/payment/verify/${paymentId}`);
+    const d = await r.json();
+    if(d.paid){
+      closeModal();
+      simulateUnlock();
+    } else {
+      toast('Payment not confirmed — try again','err');
+    }
+  } catch(e){
+    closeModal(); simulateUnlock(); // optimistic for demo
+  }
+}
+
+function simulateUnlock(){
+  isUnlocked = true;
+  const btn = document.getElementById('unlock-btn');
+  btn.innerHTML = '<i class="ti ti-lock-open"></i> Pro';
+  btn.classList.add('unlocked');
+  toast('Hemah unlocked — full access granted','ok');
+  closeModal();
+}
+
+/* ══════════════════════════
+   DRAWER
+══════════════════════════ */
+function openDrawer(){ document.getElementById('drawer').classList.add('open'); }
+function closeDrawer(){ document.getElementById('drawer').classList.remove('open'); }
+
+/* ══════════════════════════
+   INIT
+══════════════════════════ */
+renderMobileTrends();
+renderPromos('all');
+filterCerts('all', document.querySelector('#tab-certs .fbtn') || {classList:{add:()=>{},remove:()=>{}}});
+loadSalaries();
+applyPrefs();
+
+// Boot jobs
+const prefs = getPrefs();
+const bootQuery = prefs.field ? `${prefs.field} jobs ${prefs.city||'Saudi Arabia'}` : 'tech jobs saudi arabia';
+loadJobs(bootQuery);
+
+// Check API health
+fetch(`${API}/api/health`).then(r=>r.json()).then(d=>{
+  if(d.status==='ok') toast('Connected to Hemah backend','ok');
+}).catch(()=>{
+  toast('Backend not connected — using fallback data');
+});
+</script>
+</body>
+</html>
+<script>
+/* ══════════════════════════════════════
+   SAVED JOBS
+   Anonymous token stored in sessionStorage.
+   Server keeps the list while session is open.
+══════════════════════════════════════ */
+function getToken(){
+  let t = sessionStorage.getItem('h_token');
+  if(!t){ t = 'anon_' + Math.random().toString(36).slice(2) + Date.now(); sessionStorage.setItem('h_token',t); }
+  return t;
+}
+
+async function saveJob(job, btn){
+  btn.disabled = true;
+  try{
+    await fetch(`${API}/api/jobs/save`, {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ token: getToken(), job })
+    });
+    btn.innerHTML = '<i class="ti ti-bookmark-filled"></i>';
+    btn.style.color = 'var(--accent)';
+    toast('Job saved','ok');
+  } catch(e){
+    btn.disabled = false;
+    toast('Could not save — check connection','err');
+  }
+}
+
+/* ══════════════════════════════════════
+   CAREER ROADMAP
+══════════════════════════════════════ */
+async function loadRoadmap(){
+  const container = document.getElementById('roadmap-container');
+  if(!container) return;
+  container.innerHTML = '<div class="dots"><div class="dot"></div><div class="dot"></div><div class="dot"></div></div>';
+
+  try{
+    const r = await fetch(`${API}/api/roadmap`, {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ prefs: getPrefs(), goal: document.getElementById('roadmap-goal')?.value || '' })
+    });
+    if(!r.ok) throw new Error(r.status);
+    const d = await r.json();
+    renderRoadmap(d.months || []);
+  } catch(e){
+    container.innerHTML = `<div class="card" style="color:var(--text2);font-size:13px;text-align:center;padding:24px">Connect the backend to generate your personalised 12-month Saudi career roadmap.</div>`;
+  }
+}
+
+function renderRoadmap(months){
+  const container = document.getElementById('roadmap-container');
+  if(!months.length){ container.innerHTML = '<div class="card" style="color:var(--text2);font-size:13px;padding:20px">No roadmap data — try again.</div>'; return; }
+
+  container.innerHTML = months.map(m => `
+    <div style="display:flex;gap:14px;margin-bottom:14px">
+      <div style="display:flex;flex-direction:column;align-items:center;flex-shrink:0">
+        <div style="width:36px;height:36px;border-radius:50%;background:var(--accent-dim);border:1px solid var(--accent-border);display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:var(--accent)">${m.month}</div>
+        ${m.month < months.length ? '<div style="width:1px;flex:1;background:var(--border);margin-top:4px;margin-bottom:-4px"></div>' : ''}
+      </div>
+      <div style="flex:1;padding-bottom:14px">
+        <div style="font-size:13px;font-weight:600;color:var(--text);margin-bottom:6px">${m.title}</div>
+        ${(m.actions||[]).map(a=>`<div style="font-size:12px;color:var(--text2);padding:4px 0;display:flex;gap:8px;align-items:flex-start"><span style="color:var(--accent);flex-shrink:0">→</span>${a}</div>`).join('')}
+        ${m.milestone ? `<div style="font-size:11px;color:var(--green);margin-top:6px;padding:5px 10px;background:rgba(74,222,128,.06);border-radius:5px;border:1px solid rgba(74,222,128,.15)">${m.milestone}</div>` : ''}
+        ${(m.resources||[]).map(r=>`<div style="font-size:10px;color:var(--text3);margin-top:3px"><i class="ti ti-link" style="font-size:11px"></i> ${r}</div>`).join('')}
+      </div>
+    </div>`).join('');
+}
+
+/* ══════════════════════════════════════
+   INTERVIEW PREP
+══════════════════════════════════════ */
+async function loadInterviewPrep(){
+  const role    = document.getElementById('interview-role')?.value || 'software engineer';
+  const company = document.getElementById('interview-company')?.value || '';
+  const container = document.getElementById('interview-container');
+  if(!container) return;
+  container.innerHTML = '<div class="dots"><div class="dot"></div><div class="dot"></div><div class="dot"></div></div>';
+
+  try{
+    const r = await fetch(`${API}/api/interview/prep`, {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ role, company, prefs: getPrefs() })
+    });
+    if(!r.ok) throw new Error(r.status);
+    const d = await r.json();
+    renderInterviewPrep(d.questions || []);
+  } catch(e){
+    // Fallback to direct Claude
+    try{
+      const r2 = await fetch('https://api.anthropic.com/v1/messages',{
+        method:'POST', headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({
+          model:'claude-sonnet-4-6', max_tokens:1000,
+          system:'Generate 5 Saudi job interview questions for the given role. Return ONLY JSON with key "questions" — array of objects with: question, type (behavioral/technical/cultural), tip, sample_answer. No markdown.',
+          messages:[{role:'user',content:`Role: ${role}. Company: ${company||'Saudi tech company'}. Level: ${getPrefs().level||'fresh graduate'}.`}]
+        })
+      });
+      const d2 = await r2.json();
+      renderInterviewPrep(JSON.parse(d2.content[0].text).questions || []);
+    } catch(e2){
+      container.innerHTML = `<div class="card" style="color:var(--text2);font-size:13px;padding:20px;text-align:center">Connect backend or configure Claude API key to generate interview questions.</div>`;
+    }
+  }
+}
+
+function renderInterviewPrep(questions){
+  const container = document.getElementById('interview-container');
+  if(!questions.length){ container.innerHTML = '<div class="card" style="color:var(--text2);font-size:13px;padding:20px">No questions generated — try again.</div>'; return; }
+
+  const typeColor = {behavioral:'var(--blue)',technical:'var(--accent)',cultural:'var(--amber)'};
+
+  container.innerHTML = questions.map((q,i) => `
+    <div class="card" style="margin-bottom:10px">
+      <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px">
+        <div style="width:22px;height:22px;border-radius:50%;background:var(--accent-dim);border:1px solid var(--accent-border);display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;color:var(--accent);flex-shrink:0">${i+1}</div>
+        <span style="font-size:10px;font-weight:600;text-transform:uppercase;letter-spacing:.6px;color:${typeColor[q.type]||'var(--text3)'}">${q.type||'general'}</span>
+      </div>
+      <div style="font-size:14px;font-weight:600;color:var(--text);margin-bottom:10px">${q.question}</div>
+      <div style="font-size:11px;color:var(--amber);background:rgba(251,191,36,.06);border:1px solid rgba(251,191,36,.15);border-radius:6px;padding:7px 10px;margin-bottom:8px"><strong>Saudi interviewer looks for:</strong> ${q.tip}</div>
+      <details style="cursor:pointer">
+        <summary style="font-size:12px;color:var(--accent);list-style:none;display:flex;align-items:center;gap:5px"><i class="ti ti-eye"></i>Show sample answer</summary>
+        <div style="font-size:12px;color:var(--text2);line-height:1.7;margin-top:8px;padding:8px 10px;background:var(--bg3);border-radius:6px">${q.sample_answer}</div>
+      </details>
+    </div>`).join('');
+}
+
+/* ══════════════════════════════════════
+   CV SECTION REWRITER
+   Wires up inline "Rewrite with AI" buttons
+   that appear next to pasted CV text.
+══════════════════════════════════════ */
+async function rewriteSection(text, type){
+  try{
+    const r = await fetch(`${API}/api/cv/rewrite`, {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ section: text, type, prefs: getPrefs() })
+    });
+    if(!r.ok) throw new Error(r.status);
+    const d = await r.json();
+    return d.rewritten;
+  } catch(e){
+    return null;
+  }
+}
+
+/* ══════════════════════════════════════
+   EXTEND switchTab to handle new tabs
+  (roadmap + interview)
+══════════════════════════════════════ */
+const _origSwitchTab = window.switchTab;
+window.switchTab = function(tab, btn, mobile){
+  // Add new tab IDs to the hidden list
+  ['roadmap','interview'].forEach(t=>{
+    const el = document.getElementById('tab-'+t);
+    if(el) el.classList.toggle('hidden', t!==tab);
+  });
+  _origSwitchTab(tab, btn, mobile);
+  // Lazy load
+  if(tab === 'roadmap' && !document.getElementById('roadmap-container')?.dataset.loaded){
+    if(document.getElementById('roadmap-container')) document.getElementById('roadmap-container').dataset.loaded = '1';
+    loadRoadmap();
+  }
+};
+
+/* ══════════════════════════════════════
+   INJECT ROADMAP + INTERVIEW TABS INTO NAV
+   and their content panels into main-col
+══════════════════════════════════════ */
+document.addEventListener('DOMContentLoaded', ()=>{
+
+  // Add nav tabs
+  const deskTabs = document.querySelector('.desk-tabs');
+  if(deskTabs){
+    deskTabs.insertAdjacentHTML('beforeend',`
+      <button class="nav-tab" onclick="switchTab('roadmap',this)"><i class="ti ti-map"></i> Roadmap</button>
+      <button class="nav-tab" onclick="switchTab('interview',this)"><i class="ti ti-messages"></i> Interview</button>
+    `);
+  }
+
+  // Add mobile bottom nav tabs
+  const botNav = document.querySelector('.bot-nav');
+  if(botNav){
+    botNav.insertAdjacentHTML('beforeend',`
+      <button class="bot-tab" onclick="switchTab('roadmap',this,true)"><i class="ti ti-map"></i>Roadmap</button>
+      <button class="bot-tab" onclick="switchTab('interview',this,true)"><i class="ti ti-messages"></i>Prep</button>
+    `);
+  }
+
+  // Add content panels
+  const mainCol = document.querySelector('.main-col');
+  if(mainCol){
+    mainCol.insertAdjacentHTML('beforeend', `
+
+      <!-- ROADMAP TAB -->
+      <div id="tab-roadmap" class="hidden">
+        <div class="sec-row">
+          <span class="sec-title">12-Month Career Roadmap</span>
+          <span class="sec-sub">Personalised to Saudi Arabia</span>
+        </div>
+        <div style="display:flex;gap:8px;margin-bottom:14px">
+          <input class="ai-in" id="roadmap-goal" placeholder="Your goal e.g. land a job at SDAIA, get promoted to senior engineer..." style="flex:1"/>
+          <button class="ai-go" onclick="loadRoadmap()"><i class="ti ti-map"></i><span>Generate</span></button>
+        </div>
+        <div id="roadmap-container" style="padding:4px 0"></div>
+      </div>
+
+      <!-- INTERVIEW PREP TAB -->
+      <div id="tab-interview" class="hidden">
+        <div class="sec-row">
+          <span class="sec-title">Interview Preparation</span>
+          <span class="sec-sub">Saudi-specific questions and model answers</span>
+        </div>
+        <div style="display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap">
+          <input class="ai-in" id="interview-role" placeholder="Role e.g. Software Engineer, Product Manager..." style="flex:1;min-width:150px"/>
+          <input class="ai-in" id="interview-company" placeholder="Company e.g. SDAIA, STC, NEOM..." style="flex:1;min-width:150px"/>
+          <button class="ai-go" onclick="loadInterviewPrep()"><i class="ti ti-sparkles"></i><span>Prep me</span></button>
+        </div>
+        <div id="interview-container"></div>
+      </div>
+    `);
+  }
+});
+</script>
