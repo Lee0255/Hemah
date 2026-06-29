@@ -299,6 +299,30 @@ User prefs: field="{prefs.get('field','unknown')}", city="{prefs.get('city','unk
     return response
 
 # ── CV ANALYSIS ───────────────────────────────────────────────
+def parse_json_safe(raw: str) -> dict | None:
+    """Try every reasonable way to extract JSON from an AI response."""
+    if not raw:
+        return None
+    # 1. Direct parse
+    try:
+        return json.loads(raw)
+    except:
+        pass
+    # 2. Strip all markdown fences and retry
+    cleaned = re.sub(r'```(?:json)?', '', raw).strip().strip('`').strip()
+    try:
+        return json.loads(cleaned)
+    except:
+        pass
+    # 3. Find first { ... } block
+    match = re.search(r'\{[\s\S]*\}', cleaned)
+    if match:
+        try:
+            return json.loads(match.group())
+        except:
+            pass
+    return None
+
 @app.post("/api/cv/analyze")
 async def analyze_cv(body: dict):
     cv_text = body.get("cv_text", "")
@@ -310,28 +334,25 @@ async def analyze_cv(body: dict):
         system=f"""You are a senior Saudi HR consultant with 15 years experience.
 Analyze this CV for the Saudi job market.
 User context: field="{prefs.get('field','unknown')}", city="{prefs.get('city','unknown')}", level="{prefs.get('level','unknown')}".
-Return ONLY a valid JSON object with these exact keys:
-- score: integer 0-100
-- verdict: one sentence summary
-- strengths: array of 3 strings
-- improvements: array of 3 strings
-- saudi_tips: array of 2 strings (reference HRDF, SDA, Takamol, or Vision 2030)
-- target_roles: array of 3 specific Saudi job titles
-- vision2030_fit: integer 0-100
-No markdown. No explanation. Just the JSON object.""",
+You MUST return ONLY a raw JSON object. No markdown. No code fences. No explanation before or after.
+Start your response with {{ and end with }}.
+Use these exact keys:
+score (integer 0-100), verdict (string), strengths (array of 3 strings), improvements (array of 3 strings), saudi_tips (array of 2 strings mentioning HRDF or SDA or Vision 2030), target_roles (array of 3 Saudi job title strings), vision2030_fit (integer 0-100)""",
         user=f"Analyze this CV:\n\n{cv_text[:3000]}",
         expect_json=True
     )
 
-    try:
-        result = json.loads(raw)
-    except:
+    print(f"CV raw response: {raw[:200]}")  # debug log
+
+    result = parse_json_safe(raw)
+
+    if not result or not isinstance(result.get("score"), int):
         result = {
             "score": 68,
             "verdict": "Solid foundation with clear improvements needed for the Saudi market.",
             "strengths": ["Technical skills clearly presented", "Education section well-structured", "Relevant experience listed"],
-            "improvements": ["Add Arabic translation", "Include professional photo", "Quantify achievements with metrics"],
-            "saudi_tips": ["Complete an HRDF-funded certification to boost Saudization appeal", "Add a Vision 2030 alignment statement in your summary"],
+            "improvements": ["Add Arabic translation", "Include professional photo", "Quantify achievements with numbers"],
+            "saudi_tips": ["Complete an HRDF-funded certification to boost Saudization appeal", "Add a Vision 2030 alignment statement in your professional summary"],
             "target_roles": ["Junior Software Developer", "Technology Analyst", "IT Support Specialist"],
             "vision2030_fit": 70
         }
@@ -436,10 +457,10 @@ No markdown. JSON only.""",
         expect_json=True
     )
 
-    try:
-        return json.loads(raw)
-    except:
-        return {"months": [], "error": "Could not generate roadmap — try again"}
+    result = parse_json_safe(raw)
+    if result:
+        return result
+    return {"months": [], "error": "Could not generate roadmap — try again"}
 
 # ── INTERVIEW PREP ────────────────────────────────────────────
 @app.post("/api/interview/prep")
@@ -461,10 +482,10 @@ Include 1 Arabic cultural question about teamwork. No markdown. JSON only.""",
         expect_json=True
     )
 
-    try:
-        return json.loads(raw)
-    except:
-        return {"questions": [], "error": "Could not generate questions — try again"}
+    result = parse_json_safe(raw)
+    if result:
+        return result
+    return {"questions": [], "error": "Could not generate questions — try again"}
 
 # ── PAYMENT ───────────────────────────────────────────────────
 @app.post("/api/payment/initiate")
