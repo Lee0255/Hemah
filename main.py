@@ -27,12 +27,17 @@ MOYASAR_SECRET_KEY  = os.getenv("MOYASAR_SECRET_KEY", "")
 MOYASAR_PUB_KEY     = os.getenv("MOYASAR_PUBLISHABLE_KEY", "")
 ALLOWED_ORIGINS     = os.getenv("ALLOWED_ORIGINS", "*").split(",")
 OPENAI_API_KEY      = os.getenv("OPENAI_API_KEY", "")
+GEMINI_API_KEY      = os.getenv("GEMINI_API_KEY", "")
 
+AI_PROVIDER         = os.getenv("AI_PROVIDER", "gemini")
 # ── CACHE (TTL = 15 min for jobs, 1 hr for salaries) ─────────────────────────
 job_cache    = TTLCache(maxsize=200, ttl=900)
 salary_cache = TTLCache(maxsize=50,  ttl=3600)
 ai_cache     = TTLCache(maxsize=100, ttl=600)
 
+# Gemini Client──────────────────────────────────────────────────────────────────
+
+gemini = genai.Client(api_key=GEMINI_API_KEY) if GEMINI_API_KEY else None
 
 # OpenAI client──────────────────────────────────────────────────────────────────
 client = OpenAI(api_key=OPENAI_API_KEY)
@@ -51,6 +56,7 @@ app.add_middleware(
 )
 
 claude = anthropic.Anthropic(api_key=ANTHROPIC_API_KEY) if ANTHROPIC_API_KEY else None
+gemini = genai.Client(api_key=GEMINI_API_KEY) if GEMINI_API_KEY else None
 
 # ── HELPERS ────────────────────────────────────────────────────────────────────
 def cache_key(*args) -> str:
@@ -188,6 +194,7 @@ async def root():
             "adzuna":   bool(ADZUNA_APP_ID and ADZUNA_APP_KEY),
             "reed":     bool(REED_API_KEY),
             "claude":   bool(ANTHROPIC_API_KEY),
+            "gemini":   bool(GEMINI_API_KEY),
             "moyasar":  bool(MOYASAR_SECRET_KEY),
         }
     }
