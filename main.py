@@ -119,7 +119,7 @@ def require_premium(user: dict = Depends(get_current_user)) -> dict:
     if not user.get("paid"):
         raise HTTPException(
             status_code=403,
-            detail="Premium feature — unlock at hemah.sa for 39 SAR"
+            detail="Premium feature — unlock at hemah.sa for 1 SAR"
         )
     return user
 
@@ -765,7 +765,7 @@ async def initiate_payment(body: dict, user: dict = Depends(get_current_user)):
                 "https://api.moyasar.com/v1/payments",
                 auth=(MOYASAR_SECRET_KEY, ""),
                 json={
-                    "amount":       3900,
+                    "amount":       100,
                     "currency":     "SAR",
                     "description":  "Hemah Full Access — همة",
                     "source":       {"type": body.get("method", "creditcard")},
