@@ -863,6 +863,6 @@ async def payment_result(status: str = "", message: str = "", id: str = ""):
 
 @app.get("/app")
 async def serve_frontend():
-    if os.path.exists(os.path.join(os.path.dirname(os.path.abspath(__file__)), "hemah.html"):
+    if os.path.exists(os.path.join(os.path.dirname(os.path.abspath(__file__)), "hemah.html")):
         return FileResponse(os.path.join(os.path.dirname(os.path.abspath(__file__)), "hemah.html"), media_type="text/html")
     return HTMLResponse("<h1>hemah.html not found in repo</h1>")
