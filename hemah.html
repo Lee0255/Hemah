@@ -990,6 +990,19 @@ async function analyzeCV(){
   const btn = document.getElementById('cv-btn');
   btn.disabled = true; btn.innerHTML = dots();
 
+const response = await fetch(
+  "https://hemah-backend.up.railway.app/ai-search",
+  {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify({
+      query: userQuery
+    })
+  }
+);
+  
   const res = document.getElementById('cv-result');
   res.classList.remove('hidden');
   res.innerHTML = dots();
