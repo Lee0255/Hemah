@@ -14,6 +14,7 @@ from dotenv import load_dotenv
 from cachetools import TTLCache
 import anthropic
 from openai import OpenAI
+from google import genai
 load_dotenv()
 
 # ── ENV VARS (set in Railway dashboard) ──────────────────────────────────────
