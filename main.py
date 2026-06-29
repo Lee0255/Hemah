@@ -115,7 +115,7 @@ FALLBACK_JOBS = [
     {"id":"f2","title":"AI Engineer","company":"SDAIA","location":"Riyadh","type":"fulltime","tags":["AI"],"salary":"20,000 SAR","posted":"1d ago","url":"https://sdaia.gov.sa","source":"SDAIA","snippet":"Build national AI systems","isNew":True},
 ]
 
-# ── JOB SOURCES (unchanged logic but safe) ────────────────────
+# ── JOB SOURCES ───────────────────────────────────────────────
 async def fetch_jooble(client, query):
     if not JOOBLE_KEY:
         return []
@@ -134,6 +134,18 @@ async def root():
         "status": "running",
         "ai": "gemini" if gemini_model else "not configured"
     }
+
+# ✅ FIXED: ADDED /app ROUTE (THIS WAS MISSING)
+@app.get("/app")
+async def app_page():
+    return HTMLResponse("""
+    <html>
+        <body style="font-family:Arial;text-align:center;padding-top:80px;">
+            <h1>Hemah API 🚀</h1>
+            <p>Backend is running successfully with Gemini AI</p>
+        </body>
+    </html>
+    """)
 
 # ── AI CHAT (GEMINI MAIN) ─────────────────────────────────────
 @app.post("/api/ai/chat")
