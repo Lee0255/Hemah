@@ -875,3 +875,15 @@ async def serve_frontend():
     if os.path.exists(os.path.join(os.path.dirname(os.path.abspath(__file__)), "hemah.html")):
         return FileResponse(os.path.join(os.path.dirname(os.path.abspath(__file__)), "hemah.html"), media_type="text/html")
     return HTMLResponse("<h1>hemah.html not found in repo</h1>")
+
+# ── SERVE FRONTEND ─────────────────────────────────────────────────────────────
+from fastapi.responses import HTMLResponse
+
+@app.get("/app", response_class=HTMLResponse)
+async def serve_app():
+    """Serve the hemah.html frontend app."""
+    try:
+        with open("hemah.html", "r", encoding="utf-8") as f:
+            return f.read()
+    except FileNotFoundError:
+        raise HTTPException(404, "App not found")
