@@ -377,7 +377,7 @@ input,textarea,select{font-family:'Inter',sans-serif;color:var(--text)}
       <span id="anon-label">Anonymous</span>
     </button>
     <button class="unlock-btn" id="unlock-btn" onclick="openModal()">
-      <i class="ti ti-lock"></i> Unlock — 39 SAR
+      <i class="ti ti-lock"></i> Unlock — 1 SAR
     </button>
   </div>
 </nav>
@@ -603,7 +603,7 @@ input,textarea,select{font-family:'Inter',sans-serif;color:var(--text)}
     </div>
     <div class="unlock-card">
       <div class="card-label" style="color:var(--accent)">Full access</div>
-      <div class="unlock-price">39 SAR <span>one-time</span></div>
+      <div class="unlock-price">1 SAR <span>one-time</span></div>
       <div class="unlock-sub">AI CV review, unlimited job alerts, salary benchmarks, certification roadmap. No subscription. No account required.</div>
       <button class="unlock-btn" style="width:100%;padding:9px;justify-content:center" onclick="openModal()">Unlock Hemah</button>
     </div>
@@ -646,7 +646,7 @@ input,textarea,select{font-family:'Inter',sans-serif;color:var(--text)}
       <div class="modal-sub">One payment. Lifetime access. No account required.</div>
     </div>
     <div class="modal-price-block">
-      <div class="modal-price">39 SAR <span>one-time · lifetime</span></div>
+      <div class="modal-price">1 SAR <span>one-time · lifetime</span></div>
     </div>
     <div class="modal-feats">
       <div class="mf"><i class="ti ti-check"></i>AI CV analyzer with Saudi HR scoring</div>
@@ -768,7 +768,7 @@ async function apiFetch(path, options = {}) {
 ══════════════════════════════════════════════════════════════ */
 function requirePremiumUI(featureName) {
   if (!isPaid()) {
-    toast(`${featureName} requires Hemah Pro — unlock for 39 SAR`, 'err');
+    toast(`${featureName} requires Hemah Pro — unlock for 1 SAR`, 'err');
     openModal();
     return false;
   }
@@ -1472,7 +1472,7 @@ async function initMoyasar() {
 
   Moyasar.init({
     element:             '.mysr-form',
-    amount:              3900,
+    amount:              100,
     currency:            'SAR',
     description:         'Hemah Full Access — همة',
     publishable_api_key: pubKey,
