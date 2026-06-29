@@ -467,7 +467,7 @@ async def initiate_payment(body: dict):
                         "year": body.get("year",""),
                         "cvc": body.get("cvc",""),
                     },
-                    "callback_url": body.get("callback_url","https://همة.site/payment-result"),
+                    "callback_url": body.get("callback_url","https://xn--mgbcd4bkd3a.site/payment-result"),
                     "metadata": {"product":"hemah_lifetime"}
                 },
                 timeout=10.0
@@ -534,12 +534,7 @@ async def get_salaries(sector: Optional[str] = None):
 async def health():
     return {"status":"ok","timestamp":int(time.time())}
 
-@app.get("/payment-result")
-async def payment_result():
-    return {
-        "success": True,
-        "message": "Payment completed successfully"
-    }
+
 
 # ── APPLE PAY MERCHANT VALIDATION ────────────────────────────────────────────
 @app.post("/api/payment/apple-validate")
@@ -839,3 +834,35 @@ async def startup_check():
 # Uncomment if you want Railway to serve both backend + frontend from one service:
 # from fastapi.staticfiles import StaticFiles
 # app.mount("/", StaticFiles(directory=".", html=True), name="static")
+
+# ── SERVE FRONTEND ────────────────────────────────────────────────────────────
+from fastapi.responses import FileResponse, HTMLResponse
+import os
+
+@app.get("/payment-result")
+async def payment_result(status: str = "", message: str = "", id: str = ""):
+    if status == "paid":
+        html = """<!DOCTYPE html>
+<html><body style="background:#09090d;color:#dddbe6;font-family:Inter,sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;text-align:center">
+<div>
+  <div style="font-size:48px;color:#734F96;margin-bottom:16px;font-weight:700">همة</div>
+  <div style="font-size:20px;font-weight:600;margin-bottom:8px">Payment successful</div>
+  <div style="font-size:14px;color:#8b8799;margin-bottom:24px">Full access unlocked. Welcome to Hemah.</div>
+  <a href="/" style="background:#734F96;color:#fff;padding:10px 24px;border-radius:8px;text-decoration:none;font-size:14px;font-weight:600">Go to Hemah</a>
+</div></body></html>"""
+    else:
+        html = """<!DOCTYPE html>
+<html><body style="background:#09090d;color:#dddbe6;font-family:Inter,sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;text-align:center">
+<div>
+  <div style="font-size:48px;color:#734F96;margin-bottom:16px;font-weight:700">همة</div>
+  <div style="font-size:20px;font-weight:600;margin-bottom:8px">Payment not completed</div>
+  <div style="font-size:14px;color:#8b8799;margin-bottom:24px">No charge was made. You can try again.</div>
+  <a href="/" style="background:#734F96;color:#fff;padding:10px 24px;border-radius:8px;text-decoration:none;font-size:14px;font-weight:600">Back to Hemah</a>
+</div></body></html>"""
+    return HTMLResponse(html)
+
+@app.get("/app")
+async def serve_frontend():
+    if os.path.exists("hemah.html"):
+        return FileResponse("hemah.html", media_type="text/html")
+    return HTMLResponse("<h1>hemah.html not found in repo</h1>")
