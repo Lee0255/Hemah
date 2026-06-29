@@ -1277,41 +1277,6 @@ function initMoyasar(){
     on_completed: function(payment){ verifyAndUnlock(payment.id); }
   });
 }
-    formEl.innerHTML = `<div style="padding:0 22px 14px">
-      <div style="background:var(--bg3);border:1px solid var(--border);border-radius:var(--r-sm);padding:12px;font-size:12px;color:var(--text2);line-height:1.6">
-        <strong style="color:var(--amber)">Payment not yet configured.</strong><br>
-        Add your Moyasar publishable key to <code>MOYASAR_PUB_KEY</code> in the frontend code and your secret key to the Railway environment variables. Moyasar supports Mada, Apple Pay, STC Pay, Visa, and Mastercard.<br><br>
-        <a href="https://moyasar.com" target="_blank" style="color:var(--accent)">Register at moyasar.com →</a>
-      </div>
-      <button onclick="simulateUnlock()" style="width:100%;margin-top:10px;background:var(--accent);border:none;color:#fff;padding:11px;border-radius:var(--r-sm);font-size:13px;font-weight:600;cursor:pointer">Simulate payment (dev mode)</button>
-    </div>`;
-    return;
-  }
-
-  Moyasar.init({
-    element: '.mysr-form',
-    amount: 3900,
-    currency: 'SAR',
-    description: 'Hemah Full Access — همة',
-    publishable_api_key: MOYASAR_PUB_KEY,
-    callback_url: window.location.origin + '/payment/success',
-    methods: ['creditcard','applepay','stcpay'],
-    apple_pay: {
-      country: 'SA',
-      label: 'Hemah Full Access',
-      validate_merchant_url: `${API}/api/payment/apple-validate`,
-    },
-    on_completed: function(payment){
-      verifyAndUnlock(payment.id);
-    }
-  });
-
-  // Inject Moyasar form container
-  if(!document.querySelector('.mysr-form')){
-    formEl.insertAdjacentHTML('afterbegin','<div class="mysr-form"></div>');
-  }
-}
-
 async function verifyAndUnlock(paymentId){
   try{
     const r = await fetch(`${API}/api/payment/verify/${paymentId}`);
