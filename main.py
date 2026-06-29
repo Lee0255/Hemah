@@ -197,6 +197,17 @@ async def config():
     """Frontend fetches this to get the Moyasar publishable key safely."""
     return {"moyasar_publishable_key": MOYASAR_PUB_KEY}
 
+
+@app.post("/api/debug/cv")
+async def debug_cv(body: dict):
+    cv_text = body.get("cv_text", "test CV")
+    raw = await ai(
+        system="You are a Saudi HR consultant. Return ONLY raw JSON with keys: score (integer), verdict (string), strengths (array of 3 strings), improvements (array of 3 strings), saudi_tips (array of 2 strings), target_roles (array of 3 strings), vision2030_fit (integer). No markdown. No code fences.",
+        user=f"Analyze this CV:\n{cv_text[:300]}",
+        expect_json=True
+    )
+    parsed = parse_json_safe(raw)
+    return {"raw": raw[:600], "parsed": parsed, "success": parsed is not None and isinstance(parsed.get("score"), int)}
 # ── JOBS ──────────────────────────────────────────────────────
 @app.get("/api/jobs/live")
 async def get_jobs_live(
