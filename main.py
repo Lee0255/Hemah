@@ -41,7 +41,7 @@ app = FastAPI(
 app.add_middleware(
     CORSMiddleware,
     allow_origins=ALLOWED_ORIGINS,
-    allow_methods=["GET","POST"],
+    allow_methods=["GET","POST","DELETE"],
     allow_headers=["*"],
 )
 
@@ -533,6 +533,15 @@ async def get_salaries(sector: Optional[str] = None):
 @app.get("/api/health")
 async def health():
     return {"status":"ok","timestamp":int(time.time())}
+
+
+@app.get("/api/config")
+async def get_config():
+    """Expose safe public keys to frontend."""
+    return {
+        "moyasar_publishable_key": MOYASAR_PUB_KEY,
+        "payment_enabled": bool(MOYASAR_SECRET_KEY and MOYASAR_PUB_KEY),
+    }
 
 
 
