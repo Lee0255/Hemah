@@ -13,7 +13,7 @@ import httpx
 from dotenv import load_dotenv
 from cachetools import TTLCache
 import anthropic
-
+from openai import OpenAI
 load_dotenv()
 
 # ── ENV VARS (set in Railway dashboard) ──────────────────────────────────────
@@ -25,12 +25,16 @@ ANTHROPIC_API_KEY   = os.getenv("ANTHROPIC_API_KEY", "")
 MOYASAR_SECRET_KEY  = os.getenv("MOYASAR_SECRET_KEY", "")
 MOYASAR_PUB_KEY     = os.getenv("MOYASAR_PUBLISHABLE_KEY", "")
 ALLOWED_ORIGINS     = os.getenv("ALLOWED_ORIGINS", "*").split(",")
+OPENAI_API_KEY      = os.getenv("OPENAI_API_KEY", "")
 
 # ── CACHE (TTL = 15 min for jobs, 1 hr for salaries) ─────────────────────────
 job_cache    = TTLCache(maxsize=200, ttl=900)
 salary_cache = TTLCache(maxsize=50,  ttl=3600)
 ai_cache     = TTLCache(maxsize=100, ttl=600)
 
+
+# OpenAI client──────────────────────────────────────────────────────────────────
+client = OpenAI(api_key=OPENAI_API_KEY)
 # ── APP ────────────────────────────────────────────────────────────────────────
 app = FastAPI(
     title="Hemah API",
