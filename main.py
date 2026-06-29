@@ -31,7 +31,7 @@ if GEMINI_API_KEY:
     try:
         import google.generativeai as genai
         genai.configure(api_key=GEMINI_API_KEY)
-        gemini_model = genai.GenerativeModel("gemini-1.5-flash")
+        gemini_model = genai.GenerativeModel("gemini-2.0-flash")
         print("Gemini: ✓ configured")
     except Exception as e:
         print(f"Gemini: ✗ failed to init — {e}")
