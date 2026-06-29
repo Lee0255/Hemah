@@ -675,8 +675,11 @@ const API = (window.location.hostname === 'localhost' || window.location.hostnam
   ? 'http://localhost:8000'
   : 'https://hemah-backend.up.railway.app'; // ← replace with your Railway URL after deploy
 
-const MOYASAR_PUB_KEY = ''; // ← your Moyasar publishable key here
-
+let MOYASAR_PUB_KEY = 'pk_live_sHTD2ypqu8apNBvCWg2f3b23gqN5Wq3XRnzXjenc';
+fetch(`${API}/api/config`)
+  .then(r => r.json())
+  .then(d => { MOYASAR_PUB_KEY = d.moyasar_publishable_key || ''; })
+  .catch(() => {});
 /* ══════════════════════════
    STATE
 ══════════════════════════ */
@@ -1245,9 +1248,35 @@ function closeModal(){ document.getElementById('modal').classList.remove('open')
 function initMoyasar(){
   const formEl = document.getElementById('moyasar-form');
   if(formEl.dataset.init) return;
-  formEl.dataset.init = '1';
 
-  if(!MOYASAR_PUB_KEY || typeof Moyasar === 'undefined'){
+  if(!MOYASAR_PUB_KEY){
+    setTimeout(initMoyasar, 800);
+    return;
+  }
+  if(typeof Moyasar === 'undefined'){
+    formEl.innerHTML = `<div style="padding:0 22px 14px"><div style="background:var(--bg3);border:1px solid var(--border);border-radius:var(--r-sm);padding:12px;font-size:12px;color:var(--text2)"><strong style="color:var(--amber)">Moyasar SDK failed to load.</strong><br>Check your internet connection.</div></div>`;
+    return;
+  }
+  formEl.dataset.init = '1';
+  if(!document.querySelector('.mysr-form')){
+    formEl.insertAdjacentHTML('afterbegin','<div class="mysr-form"></div>');
+  }
+  Moyasar.init({
+    element: '.mysr-form',
+    amount: 3900,
+    currency: 'SAR',
+    description: 'Hemah Full Access — همة',
+    publishable_api_key: MOYASAR_PUB_KEY,
+    callback_url: window.location.origin + '/payment-result',
+    methods: ['creditcard','applepay','stcpay'],
+    apple_pay: {
+      country: 'SA',
+      label: 'Hemah Full Access',
+      validate_merchant_url: `${API}/api/payment/apple-validate`,
+    },
+    on_completed: function(payment){ verifyAndUnlock(payment.id); }
+  });
+}
     formEl.innerHTML = `<div style="padding:0 22px 14px">
       <div style="background:var(--bg3);border:1px solid var(--border);border-radius:var(--r-sm);padding:12px;font-size:12px;color:var(--text2);line-height:1.6">
         <strong style="color:var(--amber)">Payment not yet configured.</strong><br>
