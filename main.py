@@ -552,11 +552,9 @@ async def serve_frontend():
     return HTMLResponse("<h1>hemah.html not found — upload it to the repo root</h1>")
 
 # ── STARTUP ───────────────────────────────────────────────────
-@app.on_event("startup")
-async def startup():
-    print("\n══ Hemah Backend Starting ══")
-    print(f"  Gemini:   {'✓ configured' if gemini_model else '✗ no key — set GEMINI_API_KEY'}")
-    print(f"  Jooble:   {'✓ configured' if JOOBLE_KEY else '✗ no key'}")
-    print(f"  Adzuna:   {'✓ configured' if ADZUNA_APP_ID else '✗ no key'}")
-    print(f"  Moyasar:  {'✓ configured' if MOYASAR_SECRET_KEY else '✗ no key'}")
-    print("════════════════════════════\n")
+# ── STARTUP LOGS (runs at import time, no decorator needed) ──
+print("\n══ Hemah Backend Starting ══")
+print(f"  Gemini:   {'✓ configured' if gemini_model else '✗ no key — set GEMINI_API_KEY'}")
+print(f"  Jooble:   {'✓ configured' if JOOBLE_KEY else '✗ no key'}")
+print(f"  Adzuna:   {'✓ configured' if ADZUNA_APP_ID else '✗ no key'}")
+print("════════════════════════════\n")
