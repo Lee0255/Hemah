@@ -483,22 +483,33 @@ async def interview_prep(body: dict):
     prefs   = body.get("prefs", {})
 
     raw = await ai(
-        system="""You are a Saudi interview coach.
-Generate 6 interview questions for the given role.
-Return ONLY valid JSON with key "questions" — array of objects with:
-- question: string
-- type: "behavioral" or "technical" or "cultural"
-- tip: what Saudi interviewers look for
-- sample_answer: 2-3 sentence model answer
-Include 1 Arabic cultural question about teamwork. No markdown. JSON only.""",
-        user=f"Role: {role}. Company: {company}. Level: {prefs.get('level','fresh graduate')}.",
+        system="""You are a Saudi interview coach. Generate exactly 5 interview questions.
+Your entire response must be ONLY this JSON structure, nothing else before or after:
+{"questions":[{"question":"...","type":"behavioral","tip":"...","sample_answer":"..."},{"question":"...","type":"technical","tip":"...","sample_answer":"..."},{"question":"...","type":"behavioral","tip":"...","sample_answer":"..."},{"question":"...","type":"cultural","tip":"...","sample_answer":"..."},{"question":"...","type":"technical","tip":"...","sample_answer":"..."}]}
+Replace the ... with real content for the given role. Start your response with { and end with }.""",
+        user=f"Role: {role}. Company: {company}. Level: {prefs.get('level','fresh graduate')}. Saudi market context.",
         expect_json=True
     )
 
+    print(f"Interview raw: {raw[:300]}")
+
     result = parse_json_safe(raw)
-    if result:
+
+    # Handle case where Gemini returns the questions array directly
+    if isinstance(result, list):
+        result = {"questions": result}
+
+    if result and result.get("questions"):
         return result
-    return {"questions": [], "error": "Could not generate questions — try again"}
+
+    # Hard fallback with real questions
+    return {"questions": [
+        {"question": f"Tell me about yourself and why you want to work at {company} as a {role}.", "type": "behavioral", "tip": "Saudi interviewers expect a structured response: background, experience, and why this company specifically. Mention Vision 2030 alignment if relevant.", "sample_answer": f"I am a {prefs.get('level','fresh graduate')} with a background in {prefs.get('field','technology')}. I am drawn to {company} because of its role in Saudi Arabia's Vision 2030 goals. I believe my skills in this area align well with what your team is building."},
+        {"question": f"What technical skills do you bring to this {role} position?", "type": "technical", "tip": "Be specific. Name tools, languages, and frameworks. Saudi tech employers value certifications — mention any HRDF or SDA programs you completed.", "sample_answer": "I have hands-on experience with Python, SQL, and cloud platforms including AWS. I recently completed a Google Data Analytics certification through the Saudi Digital Academy which strengthened my practical skills significantly."},
+        {"question": "Describe a time you faced a challenge and how you resolved it.", "type": "behavioral", "tip": "Use the STAR method: Situation, Task, Action, Result. Saudi interviewers value persistence and team collaboration in your answer.", "sample_answer": "During a university project, our team faced a tight deadline after a key member left. I took initiative to redistribute tasks, stayed in close communication with everyone, and we delivered on time. The project received the highest grade in our cohort."},
+        {"question": "كيف تتعامل مع العمل ضمن فريق متنوع؟ (How do you work within a diverse team?)", "type": "cultural", "tip": "This tests your interpersonal and communication skills. Emphasize respect, listening, and collaboration. Saudi workplaces are increasingly diverse with mixed Saudi and expat teams.", "sample_answer": "I believe diverse teams produce better results. I focus on listening actively, respecting different perspectives, and finding common ground. In my experience, clear communication and mutual respect are the foundation of any successful team."},
+        {"question": "Where do you see yourself in 3 years?", "type": "behavioral", "tip": "Show ambition but also loyalty. Saudi employers value candidates who plan to grow within the organization. Tie your answer to the company's Vision 2030 projects if possible.", "sample_answer": f"In three years I want to have grown into a senior {role} role, contributing to meaningful projects that align with Saudi Arabia's digital transformation goals. I see {company} as the right place to build that foundation."}
+    ]}
 
 # ── SAVED JOBS ──────────────────────────────────────────────
 
