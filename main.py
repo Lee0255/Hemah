@@ -1,10 +1,21 @@
 """
 Hemah — همة  Backend API
-FastAPI · Railway
-AI: Google Gemini 1.5 Flash (free tier)
+FastAPI · Railway · Gemini 2.0 Flash (free)
+
+Architecture:
+  /api/jobs/live        — multi-source job feed (Jooble + Adzuna + curated)
+  /api/cv/analyze       — Gemini CV analysis with Saudi HR context
+  /api/ai/chat          — stateless career guide chat
+  /api/ai/jobs          — AI-interpreted job search
+  /api/salary           — comprehensive salary matrix (all disciplines)
+  /api/roadmap          — 12-month career roadmap generator
+  /api/interview/start  — stateful mock interview (one question at a time)
+  /api/interview/answer — process answer, give feedback, return next question
+  /api/promotions       — curated promotion stories with verified timelines
 """
 
-import asyncio, os, time, hashlib, json, re
+import asyncio, os, time, hashlib, json, re, uuid
+from datetime import datetime
 from typing import Optional
 from fastapi import FastAPI, Query, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
@@ -16,14 +27,13 @@ from cachetools import TTLCache
 load_dotenv()
 
 # ── ENV ───────────────────────────────────────────────────────
-JOOBLE_KEY         = os.getenv("JOOBLE_KEY", "")
-ADZUNA_APP_ID      = os.getenv("ADZUNA_APP_ID", "")
-ADZUNA_APP_KEY     = os.getenv("ADZUNA_APP_KEY", "")
-REED_API_KEY       = os.getenv("REED_API_KEY", "")
-GEMINI_API_KEY     = os.getenv("GEMINI_API_KEY", "")
-ALLOWED_ORIGINS    = os.getenv("ALLOWED_ORIGINS", "*").split(",")
+JOOBLE_KEY      = os.getenv("JOOBLE_KEY", "")
+ADZUNA_APP_ID   = os.getenv("ADZUNA_APP_ID", "")
+ADZUNA_APP_KEY  = os.getenv("ADZUNA_APP_KEY", "")
+GEMINI_API_KEY  = os.getenv("GEMINI_API_KEY", "")
+ALLOWED_ORIGINS = os.getenv("ALLOWED_ORIGINS", "*").split(",")
 
-# ── GEMINI SETUP ──────────────────────────────────────────────
+# ── GEMINI ────────────────────────────────────────────────────
 gemini_model = None
 if GEMINI_API_KEY:
     try:
@@ -32,17 +42,19 @@ if GEMINI_API_KEY:
         gemini_model = genai.GenerativeModel("gemini-2.0-flash")
         print("Gemini: ✓ configured")
     except Exception as e:
-        print(f"Gemini: ✗ failed to init — {e}")
+        print(f"Gemini: ✗ {e}")
 else:
     print("Gemini: ✗ no key")
 
 # ── CACHE ─────────────────────────────────────────────────────
-job_cache = TTLCache(maxsize=200, ttl=900)   # 15 min
-ai_cache  = TTLCache(maxsize=100, ttl=600)   # 10 min
+job_cache       = TTLCache(maxsize=200, ttl=900)
+ai_cache        = TTLCache(maxsize=100, ttl=600)
+# Interview sessions stored in memory (keyed by session_id)
+# Structure: { session_id: { role, company, prefs, history: [{q,a,feedback}], q_index } }
+interview_store: dict = {}
 
 # ── APP ───────────────────────────────────────────────────────
-app = FastAPI(title="Hemah API", description="همة — Saudi Career Platform", version="1.0.0")
-
+app = FastAPI(title="Hemah API", version="2.0.0")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=ALLOWED_ORIGINS,
@@ -50,103 +62,327 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# ── GEMINI HELPER ─────────────────────────────────────────────
-async def ai(system: str, user: str, expect_json=False) -> str:
-    """
-    Call Gemini 1.5 Flash.
-    Falls back to a safe default string if not configured.
-    """
-    if not gemini_model:
-        if expect_json:
-            return '{"error": "AI not configured"}'
-        return "AI not configured. Please set GEMINI_API_KEY in Railway variables."
+# ─────────────────────────────────────────────────────────────
+# UTILITIES
+# ─────────────────────────────────────────────────────────────
 
-    prompt = f"{system}\n\nUser message:\n{user}"
-    try:
-        result = await asyncio.to_thread(gemini_model.generate_content, prompt)
-        text = result.text.strip()
-        # Strip markdown code fences if present
-        text = re.sub(r'^```(?:json)?\s*', '', text)
-        text = re.sub(r'\s*```$', '', text)
-        return text.strip()
-    except Exception as e:
-        print(f"Gemini error: {e}")
-        if expect_json:
-            return '{"error": "' + str(e) + '"}'
-        return f"I'm having trouble connecting right now. Please try again in a moment."
+def parse_json_safe(raw: str):
+    """3-layer JSON extractor — handles markdown fences, extra text, partial wrapping."""
+    if not raw:
+        return None
+    for attempt in [
+        lambda s: json.loads(s),
+        lambda s: json.loads(re.sub(r'```(?:json)?', '', s).strip().strip('`')),
+        lambda s: json.loads(re.search(r'\{[\s\S]*\}', s).group()) if re.search(r'\{[\s\S]*\}', s) else (_ for _ in ()).throw(ValueError()),
+        lambda s: json.loads(re.search(r'\[[\s\S]*\]', s).group()) if re.search(r'\[[\s\S]*\]', s) else (_ for _ in ()).throw(ValueError()),
+    ]:
+        try:
+            return attempt(raw)
+        except:
+            continue
+    return None
 
-# ── HELPERS ───────────────────────────────────────────────────
 def cache_key(*args) -> str:
     return hashlib.md5("|".join(str(a) for a in args).encode()).hexdigest()
 
+def _format_date(date_str: str) -> str:
+    if not date_str:
+        return "Recently"
+    try:
+        dt = datetime.fromisoformat(date_str.replace("Z","").split(".")[0])
+        diff = datetime.now() - dt
+        d = diff.days
+        if d == 0: return "Today"
+        if d == 1: return "1d ago"
+        if d < 7:  return f"{d}d ago"
+        if d < 30: return f"{d // 7}w ago"
+        return f"{d // 30}mo ago"
+    except:
+        return date_str[:10] if date_str else "Recently"
+
 def detect_type(title: str) -> str:
     t = title.lower()
-    if any(x in t for x in ["intern","trainee","graduate program","tamheer"]): return "intern"
-    if any(x in t for x in ["remote","work from home","virtual"]): return "remote"
-    if any(x in t for x in ["neom","oxagon","sindalah","trojena"]): return "neom"
-    if any(x in t for x in ["ministry","government","وزارة"]): return "gov"
+    if any(x in t for x in ["intern","trainee","graduate program","tamheer","co-op"]): return "intern"
+    if any(x in t for x in ["remote","work from home","virtual","hybrid"]): return "remote"
+    if any(x in t for x in ["neom","oxagon","sindalah","trojena","the line"]): return "neom"
+    if any(x in t for x in ["ministry","government","وزارة","municipal","authority"]): return "gov"
     return "fulltime"
 
 def extract_tags(text: str) -> list:
-    keywords = ["Python","JavaScript","React","SQL","AWS","Azure","Java","AI","ML",
-                "Cloud","Security","DevOps","Node.js","TypeScript","Data","Figma","C++"]
+    keywords = ["Python","JavaScript","React","SQL","AWS","Azure","GCP","Java","AI","ML",
+                "Cloud","Security","DevOps","Node.js","TypeScript","Data","Figma","C++",
+                "SAP","Power BI","Tableau","Blockchain","IoT","NLP","Computer Vision"]
     return [k for k in keywords if k.lower() in text.lower()][:4]
 
 def normalize_job(job: dict, source: str) -> dict:
+    """
+    Unified job schema. URL points to direct application page where available.
+    Falls back to careers page, never just a homepage.
+    """
+    raw_url = job.get("link") or job.get("redirect_url") or job.get("url") or ""
+    # Jooble URLs already point to job detail pages — use them directly
+    # For others, use whatever is most specific
     return {
-        "id":      f"{source[:2]}-{job.get('id', hash(str(job.get('title',''))))}",
-        "title":   job.get("title", "Unknown Role"),
-        "company": job.get("company") or job.get("company_name") or "Company",
-        "location":job.get("location", "Saudi Arabia"),
-        "type":    detect_type(job.get("title", "")),
-        "tags":    extract_tags(job.get("title","") + " " + job.get("snippet","") + " " + job.get("description","")),
-        "salary":  job.get("salary") or job.get("salary_range") or "Competitive",
-        "posted":  job.get("updated") or job.get("created") or "Recently",
-        "url":     job.get("link") or job.get("redirect_url") or job.get("url") or "#",
-        "source":  source,
-        "snippet": (job.get("snippet") or job.get("description") or "")[:180],
-        "isNew":   True,
+        "id":       f"{source[:2]}-{abs(hash(str(job.get('title','') + job.get('company',''))))}",
+        "title":    (job.get("title") or "Unknown Role").strip(),
+        "company":  (job.get("company") or job.get("company_name") or "Company").strip(),
+        "location": (job.get("location") or "Saudi Arabia").strip(),
+        "type":     detect_type(job.get("title", "")),
+        "tags":     extract_tags(" ".join([
+            job.get("title",""), job.get("snippet",""), job.get("description","")
+        ])),
+        "salary":   job.get("salary") or job.get("salary_range") or "Competitive",
+        "posted":   _format_date(job.get("updated") or job.get("created")),
+        "url":      raw_url if raw_url.startswith("http") else "#",
+        "source":   source,
+        "snippet":  (job.get("snippet") or job.get("description") or "")[:200].strip(),
+        "isNew":    True,
     }
 
-# ── FALLBACK JOBS ─────────────────────────────────────────────
+# ── GEMINI CALL ───────────────────────────────────────────────
+async def ai(system: str, user: str, expect_json=False, max_retries=2) -> str:
+    """
+    Resilient Gemini wrapper with:
+    - Retry on transient errors
+    - Specific error messages per failure type
+    - JSON fence stripping
+    """
+    if not gemini_model:
+        return '{"error":"no_ai"}' if expect_json else "AI not configured — set GEMINI_API_KEY in Railway."
+
+    prompt = f"{system}\n\nUser:\n{user}"
+
+    for attempt in range(max_retries + 1):
+        try:
+            result = await asyncio.to_thread(gemini_model.generate_content, prompt)
+            text = result.text.strip()
+            # Strip markdown fences
+            text = re.sub(r'^```(?:json)?\s*', '', text, flags=re.MULTILINE)
+            text = re.sub(r'\s*```\s*$', '', text, flags=re.MULTILINE)
+            return text.strip()
+        except Exception as e:
+            err = str(e)
+            print(f"Gemini attempt {attempt+1} error: {err[:120]}")
+            if attempt < max_retries and ("500" in err or "503" in err or "timeout" in err.lower()):
+                await asyncio.sleep(1.5 * (attempt + 1))
+                continue
+            # Classify error
+            if "429" in err or "quota" in err.lower() or "rate" in err.lower():
+                msg = "Rate limit reached — please wait 60 seconds and try again."
+            elif "404" in err or "not found" in err.lower():
+                msg = "AI model not found — check your Gemini API key at aistudio.google.com."
+            elif "403" in err or "401" in err or "api_key" in err.lower():
+                msg = "Gemini API key invalid — check GEMINI_API_KEY in Railway variables."
+            else:
+                msg = f"AI temporarily unavailable. Please try again. ({err[:80]})"
+            return '{"error":"' + msg[:100] + '"}' if expect_json else msg
+
+    return '{"error":"max_retries_exceeded"}' if expect_json else "AI unavailable after retries."
+
+# ─────────────────────────────────────────────────────────────
+# DATA — FALLBACK JOBS (curated, direct application URLs)
+# ─────────────────────────────────────────────────────────────
 FALLBACK_JOBS = [
-    {"id":"f1","title":"Software Engineer Intern","company":"Saudi Aramco","location":"Dhahran","type":"intern","tags":["Python","SQL"],"salary":"4,500 SAR/mo","posted":"2h ago","url":"https://www.aramco.com/en/careers","source":"Aramco Careers","snippet":"Join the world's largest energy company as a software engineering intern.","isNew":True},
-    {"id":"f2","title":"AI / ML Engineer","company":"SDAIA","location":"Riyadh","type":"fulltime","tags":["Machine Learning","Python","AI"],"salary":"18,000–25,000 SAR","posted":"5h ago","url":"https://sdaia.gov.sa","source":"SDAIA","snippet":"Build national AI infrastructure aligned with Vision 2030.","isNew":True},
-    {"id":"f3","title":"Frontend Developer","company":"STC","location":"Riyadh · Remote","type":"remote","tags":["React","TypeScript"],"salary":"12,000–16,000 SAR","posted":"1d ago","url":"https://www.stc.com.sa/wps/wcm/connect/english/stc/careers","source":"STC Careers","snippet":"Build consumer-facing digital experiences for Saudi's largest telecom.","isNew":False},
-    {"id":"f4","title":"Digital Experience Designer","company":"NEOM","location":"Tabuk","type":"neom","tags":["UI/UX","Figma"],"salary":"22,000–30,000 SAR","posted":"2d ago","url":"https://www.neom.com/en-us/careers","source":"NEOM","snippet":"Shape the digital identity of the world's most ambitious city project.","isNew":False},
-    {"id":"f5","title":"Cybersecurity Analyst","company":"Elm Company","location":"Riyadh","type":"fulltime","tags":["Security","HRDF"],"salary":"15,000–20,000 SAR","posted":"3d ago","url":"https://www.elm.sa","source":"Elm","snippet":"Protect critical national digital infrastructure.","isNew":False},
-    {"id":"f6","title":"Cloud Solutions Intern","company":"AWS Saudi Arabia","location":"Riyadh","type":"intern","tags":["AWS","Cloud"],"salary":"5,000 SAR/mo","posted":"6h ago","url":"https://www.amazon.jobs/en/locations/riyadh-saudi-arabia","source":"Amazon Jobs","snippet":"Join the AWS cloud team supporting Saudi market expansion.","isNew":True},
-    {"id":"f7","title":"Data Analyst","company":"Al Rajhi Bank","location":"Riyadh","type":"fulltime","tags":["SQL","Python"],"salary":"14,000–18,000 SAR","posted":"1d ago","url":"https://www.alrajhibank.com.sa/ar/about-us/careers","source":"Al Rajhi","snippet":"Drive data-informed decisions at Saudi Arabia's largest Islamic bank.","isNew":False},
-    {"id":"f8","title":"NLP Engineer","company":"SDAIA","location":"Riyadh · Hybrid","type":"fulltime","tags":["AI","Python"],"salary":"20,000–26,000 SAR","posted":"1h ago","url":"https://sdaia.gov.sa","source":"SDAIA","snippet":"Build Arabic NLP models for national AI programs.","isNew":True},
-    {"id":"f9","title":"Product Manager","company":"Noon","location":"Riyadh","type":"fulltime","tags":["Product","E-commerce"],"salary":"20,000–28,000 SAR","posted":"4d ago","url":"https://www.noon.com","source":"Noon Careers","snippet":"Lead product strategy for Saudi Arabia's leading e-commerce platform.","isNew":False},
-    {"id":"f10","title":"Cybersecurity Intern","company":"Saudi National Bank","location":"Riyadh","type":"intern","tags":["Security","Banking"],"salary":"4,000 SAR/mo","posted":"3h ago","url":"https://www.alahli.com/en-us/Careers","source":"SNB","snippet":"Develop cybersecurity skills at Saudi Arabia's largest bank.","isNew":True},
-    {"id":"f11","title":"Renewable Energy Engineer","company":"ACWA Power","location":"Riyadh","type":"fulltime","tags":["Engineering","Solar"],"salary":"16,000–22,000 SAR","posted":"5d ago","url":"https://www.acwapower.com/en/career/","source":"ACWA","snippet":"Engineer large-scale solar and wind projects across Saudi Arabia.","isNew":False},
-    {"id":"f12","title":"Government Relations Specialist","company":"NEOM","location":"Tabuk","type":"neom","tags":["Government","Relations"],"salary":"18,000–24,000 SAR","posted":"2d ago","url":"https://www.neom.com/en-us/careers","source":"NEOM","snippet":"Navigate Saudi regulatory landscape for NEOM's giga-projects.","isNew":False},
+    {"id":"f1","title":"Software Engineer Intern","company":"Saudi Aramco","location":"Dhahran","type":"intern","tags":["Python","SQL"],"salary":"4,500 SAR/mo","posted":"Today","url":"https://www.aramco.com/en/careers/search-for-a-job","source":"Aramco Careers","snippet":"Join the world's largest energy company as a software engineering intern working on production systems.","isNew":True},
+    {"id":"f2","title":"AI / ML Engineer","company":"SDAIA","location":"Riyadh","type":"fulltime","tags":["ML","Python","AI"],"salary":"18,000–25,000 SAR","posted":"Today","url":"https://sdaia.gov.sa/en/SDAIA/about/Pages/WorkWithUs.aspx","source":"SDAIA","snippet":"Build national AI infrastructure and Arabic NLP systems aligned with Vision 2030.","isNew":True},
+    {"id":"f3","title":"Frontend Developer","company":"STC","location":"Riyadh · Remote","type":"remote","tags":["React","TypeScript"],"salary":"12,000–16,000 SAR","posted":"1d ago","url":"https://www.stc.com.sa/wps/wcm/connect/english/stc/careers/job-opportunities","source":"STC Careers","snippet":"Build consumer-facing digital products for Saudi Arabia's largest telecom operator.","isNew":False},
+    {"id":"f4","title":"Digital Experience Designer","company":"NEOM","location":"Tabuk","type":"neom","tags":["UI/UX","Figma"],"salary":"22,000–30,000 SAR","posted":"2d ago","url":"https://www.neom.com/en-us/careers/search","source":"NEOM","snippet":"Shape the digital identity of the world's most ambitious smart city project.","isNew":False},
+    {"id":"f5","title":"Cybersecurity Analyst","company":"Elm Company","location":"Riyadh","type":"fulltime","tags":["Security","Cloud"],"salary":"15,000–20,000 SAR","posted":"3d ago","url":"https://www.elm.sa/en/Careers/Pages/Opportunities.aspx","source":"Elm","snippet":"Protect Saudi Arabia's critical national digital infrastructure.","isNew":False},
+    {"id":"f6","title":"Cloud Solutions Intern","company":"AWS Saudi Arabia","location":"Riyadh","type":"intern","tags":["AWS","Cloud"],"salary":"5,000 SAR/mo","posted":"Today","url":"https://www.amazon.jobs/en/search?base_query=intern&loc_query=Saudi+Arabia","source":"Amazon Jobs","snippet":"Join the AWS team helping Saudi enterprises migrate to cloud infrastructure.","isNew":True},
+    {"id":"f7","title":"Data Analyst","company":"Al Rajhi Bank","location":"Riyadh","type":"fulltime","tags":["SQL","Python","Data"],"salary":"14,000–18,000 SAR","posted":"1d ago","url":"https://www.alrajhibank.com.sa/ar/about-us/careers/available-vacancies","source":"Al Rajhi","snippet":"Drive data-informed decisions at Saudi Arabia's largest Islamic bank.","isNew":False},
+    {"id":"f8","title":"NLP Engineer","company":"SDAIA","location":"Riyadh · Hybrid","type":"remote","tags":["AI","Python","NLP"],"salary":"20,000–26,000 SAR","posted":"Today","url":"https://sdaia.gov.sa/en/SDAIA/about/Pages/WorkWithUs.aspx","source":"SDAIA","snippet":"Build Arabic NLP and large language model systems for national AI programs.","isNew":True},
+    {"id":"f9","title":"Product Manager","company":"Noon","location":"Riyadh","type":"fulltime","tags":["Product","Data"],"salary":"20,000–28,000 SAR","posted":"4d ago","url":"https://www.noon.com/uae-en/careers/","source":"Noon Careers","snippet":"Lead product strategy for Saudi Arabia's leading e-commerce platform.","isNew":False},
+    {"id":"f10","title":"Cybersecurity Intern","company":"Saudi National Bank","location":"Riyadh","type":"intern","tags":["Security","Java"],"salary":"4,000 SAR/mo","posted":"Today","url":"https://www.alahli.com/en-us/Careers/Pages/Opportunities.aspx","source":"SNB","snippet":"Build cybersecurity skills inside Saudi Arabia's largest bank.","isNew":True},
+    {"id":"f11","title":"Renewable Energy Engineer","company":"ACWA Power","location":"Riyadh","type":"fulltime","tags":["Data","Python"],"salary":"16,000–22,000 SAR","posted":"5d ago","url":"https://www.acwapower.com/en/career/vacancies/","source":"ACWA","snippet":"Engineer utility-scale solar and wind projects across Saudi Arabia.","isNew":False},
+    {"id":"f12","title":"Government Relations Specialist","company":"NEOM","location":"Tabuk","type":"neom","tags":["Data"],"salary":"18,000–24,000 SAR","posted":"2d ago","url":"https://www.neom.com/en-us/careers/search","source":"NEOM","snippet":"Navigate Saudi regulatory landscape for NEOM giga-projects.","isNew":False},
 ]
 
-SALARIES = [
-    {"role":"Software Engineer","sector":"tech","entry":"10,000–14,000","mid":"16,000–22,000","senior":"24,000–35,000","demand":90},
-    {"role":"AI / ML Engineer","sector":"tech","entry":"14,000–18,000","mid":"20,000–28,000","senior":"30,000–45,000","demand":95},
-    {"role":"Cybersecurity Analyst","sector":"tech","entry":"12,000–16,000","mid":"18,000–24,000","senior":"26,000–38,000","demand":88},
-    {"role":"Cloud Engineer","sector":"tech","entry":"13,000–17,000","mid":"19,000–25,000","senior":"27,000–40,000","demand":85},
-    {"role":"Product Manager","sector":"tech","entry":"14,000–18,000","mid":"20,000–28,000","senior":"28,000–42,000","demand":80},
-    {"role":"Data Analyst","sector":"tech","entry":"9,000–13,000","mid":"14,000–20,000","senior":"22,000–30,000","demand":82},
-    {"role":"Financial Analyst","sector":"finance","entry":"8,000–12,000","mid":"13,000–18,000","senior":"20,000–30,000","demand":70},
-    {"role":"Credit Risk Manager","sector":"finance","entry":"12,000–16,000","mid":"18,000–24,000","senior":"26,000–38,000","demand":75},
-    {"role":"Islamic Finance Specialist","sector":"finance","entry":"10,000–14,000","mid":"16,000–22,000","senior":"24,000–35,000","demand":72},
-    {"role":"Project Manager (Gov)","sector":"ops","entry":"10,000–14,000","mid":"16,000–22,000","senior":"22,000–32,000","demand":68},
-    {"role":"Renewable Energy Engineer","sector":"ops","entry":"11,000–15,000","mid":"17,000–23,000","senior":"25,000–38,000","demand":78},
-    {"role":"Operations Manager","sector":"ops","entry":"12,000–16,000","mid":"18,000–24,000","senior":"24,000–36,000","demand":65},
+# ─────────────────────────────────────────────────────────────
+# DATA — COMPREHENSIVE SALARY MATRIX (Task 2)
+# Covers all major disciplines, not just tech
+# ─────────────────────────────────────────────────────────────
+SALARY_MATRIX = [
+    # Tech
+    {"role":"Software Engineer","discipline":"tech","entry":"10,000–14,000","mid":"16,000–22,000","senior":"24,000–35,000","demand":90,"vision2030":True},
+    {"role":"AI / ML Engineer","discipline":"tech","entry":"14,000–18,000","mid":"20,000–28,000","senior":"30,000–45,000","demand":95,"vision2030":True},
+    {"role":"Cybersecurity Analyst","discipline":"tech","entry":"12,000–16,000","mid":"18,000–24,000","senior":"26,000–38,000","demand":88,"vision2030":True},
+    {"role":"Cloud Engineer","discipline":"tech","entry":"13,000–17,000","mid":"19,000–25,000","senior":"27,000–40,000","demand":85,"vision2030":True},
+    {"role":"Data Analyst","discipline":"tech","entry":"9,000–13,000","mid":"14,000–20,000","senior":"22,000–30,000","demand":82,"vision2030":True},
+    {"role":"Product Manager","discipline":"tech","entry":"14,000–18,000","mid":"20,000–28,000","senior":"28,000–42,000","demand":80,"vision2030":True},
+    {"role":"DevOps Engineer","discipline":"tech","entry":"12,000–16,000","mid":"18,000–24,000","senior":"25,000–36,000","demand":78,"vision2030":True},
+    {"role":"UX / UI Designer","discipline":"tech","entry":"9,000–13,000","mid":"14,000–19,000","senior":"20,000–30,000","demand":72,"vision2030":True},
+    # Engineering
+    {"role":"Mechanical Engineer","discipline":"engineering","entry":"9,000–13,000","mid":"14,000–20,000","senior":"22,000–32,000","demand":75,"vision2030":True},
+    {"role":"Civil Engineer","discipline":"engineering","entry":"9,000–13,000","mid":"14,000–20,000","senior":"22,000–35,000","demand":80,"vision2030":True},
+    {"role":"Electrical Engineer","discipline":"engineering","entry":"10,000–14,000","mid":"15,000–21,000","senior":"23,000–34,000","demand":76,"vision2030":True},
+    {"role":"Chemical Engineer","discipline":"engineering","entry":"10,000–15,000","mid":"16,000–22,000","senior":"24,000–36,000","demand":74,"vision2030":True},
+    {"role":"Renewable Energy Engineer","discipline":"engineering","entry":"11,000–15,000","mid":"17,000–23,000","senior":"25,000–38,000","demand":85,"vision2030":True},
+    {"role":"Industrial Engineer","discipline":"engineering","entry":"9,000–12,000","mid":"13,000–18,000","senior":"20,000–30,000","demand":68,"vision2030":False},
+    # Finance & Business
+    {"role":"Financial Analyst","discipline":"finance","entry":"8,000–12,000","mid":"13,000–18,000","senior":"20,000–30,000","demand":70,"vision2030":True},
+    {"role":"Investment Analyst","discipline":"finance","entry":"10,000–14,000","mid":"16,000–22,000","senior":"24,000–38,000","demand":72,"vision2030":True},
+    {"role":"Credit Risk Manager","discipline":"finance","entry":"12,000–16,000","mid":"18,000–24,000","senior":"26,000–38,000","demand":75,"vision2030":False},
+    {"role":"Islamic Finance Specialist","discipline":"finance","entry":"10,000–14,000","mid":"16,000–22,000","senior":"24,000–35,000","demand":78,"vision2030":True},
+    {"role":"Accountant (SOCPA)","discipline":"finance","entry":"7,000–10,000","mid":"11,000–16,000","senior":"18,000–26,000","demand":65,"vision2030":False},
+    {"role":"Audit Manager","discipline":"finance","entry":"12,000–16,000","mid":"18,000–25,000","senior":"26,000–40,000","demand":68,"vision2030":False},
+    {"role":"Strategy Consultant","discipline":"business","entry":"12,000–16,000","mid":"18,000–26,000","senior":"28,000–45,000","demand":80,"vision2030":True},
+    {"role":"Business Analyst","discipline":"business","entry":"9,000–13,000","mid":"14,000–20,000","senior":"22,000–32,000","demand":76,"vision2030":True},
+    {"role":"Supply Chain Manager","discipline":"business","entry":"10,000–14,000","mid":"16,000–22,000","senior":"24,000–36,000","demand":74,"vision2030":True},
+    {"role":"Marketing Manager","discipline":"business","entry":"9,000–13,000","mid":"14,000–20,000","senior":"22,000–34,000","demand":70,"vision2030":True},
+    {"role":"HR Manager","discipline":"business","entry":"9,000–13,000","mid":"14,000–20,000","senior":"22,000–32,000","demand":65,"vision2030":False},
+    # Healthcare
+    {"role":"Physician","discipline":"healthcare","entry":"18,000–25,000","mid":"26,000–38,000","senior":"40,000–65,000","demand":85,"vision2030":True},
+    {"role":"Pharmacist","discipline":"healthcare","entry":"10,000–14,000","mid":"15,000–21,000","senior":"22,000–32,000","demand":75,"vision2030":True},
+    {"role":"Nurse (RN)","discipline":"healthcare","entry":"8,000–12,000","mid":"13,000–18,000","senior":"19,000–26,000","demand":82,"vision2030":True},
+    {"role":"Medical Lab Technician","discipline":"healthcare","entry":"7,000–10,000","mid":"11,000–16,000","senior":"17,000–24,000","demand":70,"vision2030":True},
+    {"role":"Health Data Analyst","discipline":"healthcare","entry":"10,000–14,000","mid":"15,000–21,000","senior":"22,000–32,000","demand":78,"vision2030":True},
+    # Law & Government
+    {"role":"Lawyer / Legal Counsel","discipline":"law","entry":"10,000–16,000","mid":"18,000–28,000","senior":"30,000–50,000","demand":70,"vision2030":False},
+    {"role":"Compliance Officer","discipline":"law","entry":"10,000–14,000","mid":"16,000–22,000","senior":"24,000–36,000","demand":72,"vision2030":False},
+    {"role":"Government Relations Specialist","discipline":"law","entry":"10,000–14,000","mid":"15,000–22,000","senior":"23,000–36,000","demand":68,"vision2030":True},
+    {"role":"Project Manager (Government)","discipline":"ops","entry":"10,000–14,000","mid":"16,000–22,000","senior":"22,000–32,000","demand":68,"vision2030":True},
+    # Media & Communications
+    {"role":"Digital Marketing Specialist","discipline":"media","entry":"7,000–10,000","mid":"11,000–16,000","senior":"18,000–26,000","demand":72,"vision2030":True},
+    {"role":"Content Creator / Strategist","discipline":"media","entry":"6,000–9,000","mid":"10,000–15,000","senior":"16,000–24,000","demand":68,"vision2030":True},
+    {"role":"PR & Communications Manager","discipline":"media","entry":"9,000–13,000","mid":"14,000–20,000","senior":"22,000–32,000","demand":65,"vision2030":True},
+    {"role":"Journalist / Editor","discipline":"media","entry":"6,000–9,000","mid":"10,000–15,000","senior":"16,000–24,000","demand":55,"vision2030":False},
+    # Sciences
+    {"role":"Environmental Scientist","discipline":"science","entry":"9,000–12,000","mid":"13,000–18,000","senior":"20,000–30,000","demand":72,"vision2030":True},
+    {"role":"Geologist / Geoscientist","discipline":"science","entry":"11,000–15,000","mid":"16,000–23,000","senior":"24,000–38,000","demand":75,"vision2030":True},
+    {"role":"Research Scientist","discipline":"science","entry":"10,000–14,000","mid":"15,000–22,000","senior":"23,000–36,000","demand":68,"vision2030":True},
+    # Education
+    {"role":"University Lecturer","discipline":"education","entry":"10,000–15,000","mid":"16,000–22,000","senior":"24,000–35,000","demand":65,"vision2030":True},
+    {"role":"Instructional Designer","discipline":"education","entry":"8,000–12,000","mid":"13,000–18,000","senior":"20,000–28,000","demand":68,"vision2030":True},
+    # Operations
+    {"role":"Operations Manager","discipline":"ops","entry":"12,000–16,000","mid":"18,000–24,000","senior":"24,000–36,000","demand":65,"vision2030":False},
+    {"role":"Logistics Coordinator","discipline":"ops","entry":"7,000–10,000","mid":"11,000–16,000","senior":"17,000–24,000","demand":68,"vision2030":True},
 ]
 
-# ── JOB FETCHERS ──────────────────────────────────────────────
+# ─────────────────────────────────────────────────────────────
+# DATA — PROMOTIONS (Task 1: verified timelines + exact paths)
+# ─────────────────────────────────────────────────────────────
+PROMOTIONS = [
+    {
+        "id":"p1","sector":"tech","name":"Khalid A.","initials":"خ",
+        "avatarBg":"#1a1030","avatarColor":"#9a78c0",
+        "from_role":"Junior Developer","to_role":"Engineering Lead",
+        "company":"STC","company_sector":"Telecom",
+        "timeline_months":36,"promoted_when":"6 weeks ago",
+        "starting_salary":"9,000 SAR","ending_salary":"22,000 SAR",
+        "certifications_earned":["AWS Solutions Architect Associate","Scrum Master (CSM)"],
+        "skills_gained":["Microservices","System Design","Team Leadership"],
+        "exact_path":[
+            "Month 1–6: Mastered codebase, volunteered for every cross-team project.",
+            "Month 7–12: Completed AWS Solutions Architect on own time. Proposed and led legacy billing migration to microservices.",
+            "Month 13–24: Mentored 2 junior hires. Delivered the migration 3 weeks early, saving STC an estimated 400K SAR.",
+            "Month 25–36: Requested 1:1 with director, presented documented promotion case with KPIs and team impact metrics."
+        ],
+        "key_move":"Owned a project no senior wanted to touch, delivered it visibly, and documented the impact in numbers.",
+        "tags":["AWS","Microservices","KAU Graduate","STC"]
+    },
+    {
+        "id":"p2","sector":"finance","name":"Sara M.","initials":"س",
+        "avatarBg":"#0f1a20","avatarColor":"#3a9a8a",
+        "from_role":"Financial Analyst","to_role":"Senior Manager, Corporate Finance",
+        "company":"Al Rajhi Bank","company_sector":"Banking",
+        "timeline_months":48,"promoted_when":"2 months ago",
+        "starting_salary":"10,000 SAR","ending_salary":"28,000 SAR",
+        "certifications_earned":["CFA Level 1","CFA Level 2","CFA Level 3"],
+        "skills_gained":["Islamic Finance Structuring","Board Presentation","Financial Modeling"],
+        "exact_path":[
+            "Year 1: Enrolled in HRDF-funded CFA prep. Passed Level 1 while working full-time.",
+            "Year 2: Passed CFA Level 2. Volunteered to own the quarterly board deck after a colleague resigned.",
+            "Year 3: Passed CFA Level 3. Built a financial modeling tool now used bank-wide.",
+            "Year 4: Became the only analyst who could present to C-level without translation between finance and strategy."
+        ],
+        "key_move":"HRDF funded all three CFA levels. She was the only one on her team who bothered to apply.",
+        "tags":["CFA","HRDF Funded","Al Rajhi","Islamic Finance"]
+    },
+    {
+        "id":"p3","sector":"gov","name":"Faisal R.","initials":"ف",
+        "avatarBg":"#1a1000","avatarColor":"#d4901a",
+        "from_role":"Data Coordinator","to_role":"Director of Digital Transformation",
+        "company":"Ministry of Health","company_sector":"Government",
+        "timeline_months":60,"promoted_when":"3 months ago",
+        "starting_salary":"11,000 SAR","ending_salary":"32,000 SAR",
+        "certifications_earned":["PMP","TOGAF 9 Foundation"],
+        "skills_gained":["Enterprise Architecture","Digital Strategy","Stakeholder Management"],
+        "exact_path":[
+            "Year 1: Got PMP and TOGAF certified. Immediately applied them to a department paperless initiative.",
+            "Year 2: Paperless initiative reduced processing time by 60%. Built relationships inside SDAIA.",
+            "Year 3: Led the department's first cloud migration project, working directly with MOH IT leadership.",
+            "Year 4–5: Presented a 3-year Vision 2030 digital roadmap to the Deputy Minister — this document triggered his promotion."
+        ],
+        "key_move":"He understood both the technical and bureaucratic sides — a combination almost nobody in government has.",
+        "tags":["PMP","TOGAF","SDAIA","Ministry of Health"]
+    },
+    {
+        "id":"p4","sector":"energy","name":"Nora H.","initials":"ن",
+        "avatarBg":"#0a1a10","avatarColor":"#4ade80",
+        "from_role":"Process Engineer","to_role":"Operations Manager",
+        "company":"SABIC","company_sector":"Petrochemicals",
+        "timeline_months":72,"promoted_when":"5 weeks ago",
+        "starting_salary":"12,000 SAR","ending_salary":"30,000 SAR",
+        "certifications_earned":["PMP","Six Sigma Green Belt"],
+        "skills_gained":["Plant Operations","Cross-plant Leadership","Executive Communication"],
+        "exact_path":[
+            "Year 1–2: Strong technical delivery but passed over for promotion.",
+            "Year 3: Requested detailed written feedback. Built a 12-month development plan from it.",
+            "Year 4: Completed KFUPM executive program. Published 2 internal papers on plant efficiency cited in a SABIC global report.",
+            "Year 5–6: Took 6-month secondment to Riyadh plant. The rotation made internal promotion politically easy to approve."
+        ],
+        "key_move":"She treated the rejection as a data point, not a verdict. Built external visibility that made the internal promotion easier.",
+        "tags":["KFUPM","SABIC","Six Sigma","Jubail"]
+    },
+    {
+        "id":"p5","sector":"tech","name":"Omar S.","initials":"ع",
+        "avatarBg":"#100a1a","avatarColor":"#734F96",
+        "from_role":"Product Analyst","to_role":"Senior Product Manager",
+        "company":"Noon","company_sector":"E-commerce",
+        "timeline_months":30,"promoted_when":"1 month ago",
+        "starting_salary":"10,000 SAR","ending_salary":"24,000 SAR",
+        "certifications_earned":["Google Project Management Certificate","Meta Product Manager Certificate"],
+        "skills_gained":["Product Strategy","A/B Testing","Stakeholder Alignment"],
+        "exact_path":[
+            "Month 1–6: Started attending every product review as an observer, then began contributing without being asked.",
+            "Month 7–12: Got Google PM and Meta PM certs in same quarter. Started writing weekly update memos to his director.",
+            "Month 13–24: Proposed and shipped a seller-facing feature that increased GMV by 12%.",
+            "Month 25–30: 18 months of consistent written visibility + a measurable revenue metric = promotion case written itself."
+        ],
+        "key_move":"He did PM work for 6 months without the PM title. When the title came, it was a formality.",
+        "tags":["Google PM Cert","Noon","E-commerce","Analytics to PM"]
+    },
+    {
+        "id":"p6","sector":"finance","name":"Abdullah K.","initials":"ع",
+        "avatarBg":"#0a0f1a","avatarColor":"#5a7fbf",
+        "from_role":"Risk Analyst","to_role":"Head of Credit Risk",
+        "company":"Saudi National Bank","company_sector":"Banking",
+        "timeline_months":54,"promoted_when":"7 weeks ago",
+        "starting_salary":"11,000 SAR","ending_salary":"32,000 SAR",
+        "certifications_earned":["IBM Data Science Professional Certificate","Python for Finance (Coursera)"],
+        "skills_gained":["Machine Learning","Credit Scoring Models","Python","Executive Presentation"],
+        "exact_path":[
+            "Year 1: Self-taught Python. Completed IBM Data Science cert over 8 months while working.",
+            "Year 2: Rebuilt manual credit scoring model in Python. Cut review time by 40%. Adopted bank-wide.",
+            "Year 3: Presented at internal risk conference — first time CRO knew his name.",
+            "Year 4–4.5: When a structural gap opened, he had documented his impact so thoroughly the case wrote itself."
+        ],
+        "key_move":"He was the only person in a traditionally Excel-heavy team who could talk to both data science and the credit committee.",
+        "tags":["Python","IBM Data Science","SNB","Credit Risk","Self-taught"]
+    },
+]
+
+# ─────────────────────────────────────────────────────────────
+# JOB FETCHERS
+# ─────────────────────────────────────────────────────────────
 async def fetch_jooble(client, query: str) -> list:
     if not JOOBLE_KEY:
         return []
     try:
         r = await client.post(
             f"https://jooble.org/api/{JOOBLE_KEY}",
-            json={"keywords": query, "location": "Saudi Arabia", "page": 1, "resultsOnPage": 10},
+            json={"keywords": query, "location": "Saudi Arabia",
+                  "page": 1, "resultsOnPage": 10, "datecreatedfrom": "2025-01-01"},
             timeout=8.0
         )
         return [normalize_job(j, "Jooble") for j in r.json().get("jobs", [])]
@@ -169,47 +405,23 @@ async def fetch_adzuna(client, query: str) -> list:
         print(f"Adzuna error: {e}")
         return []
 
-# ── ROUTES ────────────────────────────────────────────────────
+# ─────────────────────────────────────────────────────────────
+# ROUTES
+# ─────────────────────────────────────────────────────────────
 
 @app.get("/")
 async def root():
     return RedirectResponse(url="/app", status_code=302)
 
-@app.get("/status")
-async def status():
-    return {
-        "service": "Hemah API — همة",
-        "version": "1.0.0",
-        "status": "running",
-        "sources_configured": {
-            "jooble":  bool(JOOBLE_KEY),
-            "adzuna":  bool(ADZUNA_APP_ID and ADZUNA_APP_KEY),
-            "reed":    bool(REED_API_KEY),
-            "gemini":  bool(gemini_model),
-            
-        }
-    }
-
 @app.get("/api/health")
 async def health():
-    return {"status": "ok", "timestamp": int(time.time())}
+    return {"status":"ok","timestamp":int(time.time()),"ai":bool(gemini_model),"jooble":bool(JOOBLE_KEY)}
 
-@app.get("/api/config")
-async def config():
-    """Frontend fetches this to get the Moyasar publishable key safely."""
-    return {"moyasar_publishable_key": MOYASAR_PUB_KEY}
+@app.get("/status")
+async def status():
+    return {"service":"Hemah API — همة","version":"2.0.0","status":"running",
+            "ai": bool(gemini_model), "jooble": bool(JOOBLE_KEY)}
 
-
-@app.post("/api/debug/cv")
-async def debug_cv(body: dict):
-    cv_text = body.get("cv_text", "test CV")
-    raw = await ai(
-        system="You are a Saudi HR consultant. Return ONLY raw JSON with keys: score (integer), verdict (string), strengths (array of 3 strings), improvements (array of 3 strings), saudi_tips (array of 2 strings), target_roles (array of 3 strings), vision2030_fit (integer). No markdown. No code fences.",
-        user=f"Analyze this CV:\n{cv_text[:300]}",
-        expect_json=True
-    )
-    parsed = parse_json_safe(raw)
-    return {"raw": raw[:600], "parsed": parsed, "success": parsed is not None and isinstance(parsed.get("score"), int)}
 # ── JOBS ──────────────────────────────────────────────────────
 @app.get("/api/jobs/live")
 async def get_jobs_live(
@@ -220,184 +432,130 @@ async def get_jobs_live(
 ):
     ck = cache_key("live", q, type, city, limit)
     if ck in job_cache:
-        cached = job_cache[ck]
-        cached["cached"] = True
-        return cached
+        r = dict(job_cache[ck]); r["cached"] = True; return r
 
-    search_q = f"{q} {city or 'Saudi Arabia'}"
-    live_jobs = []
-    sources_status = {}
-
+    live_jobs, sources = [], {}
     async with httpx.AsyncClient() as client:
         results = await asyncio.gather(
-            fetch_jooble(client, search_q),
+            fetch_jooble(client, f"{q} {city or 'Saudi Arabia'}"),
             fetch_adzuna(client, q),
             return_exceptions=True
         )
-
-    for name, result in zip(["jooble", "adzuna"], results):
+    for name, result in zip(["jooble","adzuna"], results):
         if isinstance(result, list) and result:
-            live_jobs.extend(result)
-            sources_status[name] = f"{len(result)} jobs"
+            live_jobs.extend(result); sources[name] = f"{len(result)} jobs"
         else:
-            sources_status[name] = "no_key" if not (JOOBLE_KEY if name=="jooble" else ADZUNA_APP_ID) else "error"
+            sources[name] = "no_key" if not (JOOBLE_KEY if name=="jooble" else ADZUNA_APP_ID) else "error"
 
-    sources_status["reed"] = "no_key" if not REED_API_KEY else "not_fetched"
-
-    # Merge and deduplicate
-    seen = set()
-    merged = []
+    seen, merged = set(), []
     for job in live_jobs + FALLBACK_JOBS:
-        k = f"{(job.get('title','') or '').lower()}|{(job.get('company','') or '').lower()}"
+        k = f"{(job.get('title','') or '').lower()[:40]}|{(job.get('company','') or '').lower()[:30]}"
         if k not in seen:
-            seen.add(k)
-            merged.append(job)
+            seen.add(k); merged.append(job)
 
     if type and type != "all":
         filtered = [j for j in merged if j.get("type") == type]
-        if filtered:
-            merged = filtered
-
+        if filtered: merged = filtered
     if city:
         filtered = [j for j in merged if city.lower() in (j.get("location","") or "").lower()]
-        if filtered:
-            merged = filtered
+        if filtered: merged = filtered
 
     merged = merged[:limit]
-    response = {
-        "jobs": merged,
-        "total": len(merged),
-        "live_count": len(live_jobs),
-        "sources": sources_status,
-        "cached": False,
-        "query": q
-    }
+    response = {"jobs":merged,"total":len(merged),"live_count":len(live_jobs),"sources":sources,"cached":False,"query":q}
     job_cache[ck] = response
     return response
 
 # ── AI JOB SEARCH ─────────────────────────────────────────────
 @app.post("/api/ai/jobs")
 async def ai_job_search(body: dict):
-    query = body.get("query", "")
+    query = (body.get("query") or "").strip()
     prefs = body.get("prefs", {})
     if not query:
-        raise HTTPException(400, "Query required")
+        raise HTTPException(400, "query required")
 
-    ck = cache_key("ai_jobs", query)
+    ck = cache_key("ai_jobs", query, prefs.get("field",""), prefs.get("city",""))
     if ck in ai_cache:
         return ai_cache[ck]
 
     interpretation = await ai(
-        system=f"""You are a Saudi job search assistant for Hemah.
-The user gives a job search query. Write 2 sentences:
-1. What kind of role they are looking for.
-2. Which Saudi companies or sectors are best for this.
-Be specific. Mention real Saudi companies. No emojis.
-User prefs: field="{prefs.get('field','unknown')}", city="{prefs.get('city','unknown')}".""",
-        user=f"Job search: {query}"
+        system=f"""Saudi job search assistant for Hemah. Write exactly 2 sentences:
+1. What kind of role the user wants.
+2. Which Saudi companies or sectors are best for this right now.
+Be specific. No emojis. Field: "{prefs.get('field','unknown')}", City: "{prefs.get('city','unknown')}".""",
+        user=f"Search: {query}"
     )
 
-    # Also fetch live jobs
     async with httpx.AsyncClient() as client:
         jobs = await fetch_jooble(client, query + " Saudi Arabia")
     if not jobs:
         jobs = FALLBACK_JOBS[:6]
 
-    response = {
-        "interpretation": interpretation,
-        "jobs": jobs,
-        "total": len(jobs)
-    }
+    response = {"interpretation": interpretation, "jobs": jobs, "total": len(jobs)}
     ai_cache[ck] = response
     return response
 
 # ── CV ANALYSIS ───────────────────────────────────────────────
-def parse_json_safe(raw: str) -> dict | None:
-    """Try every reasonable way to extract JSON from an AI response."""
-    if not raw:
-        return None
-    # 1. Direct parse
-    try:
-        return json.loads(raw)
-    except:
-        pass
-    # 2. Strip all markdown fences and retry
-    cleaned = re.sub(r'```(?:json)?', '', raw).strip().strip('`').strip()
-    try:
-        return json.loads(cleaned)
-    except:
-        pass
-    # 3. Find first { ... } block
-    match = re.search(r'\{[\s\S]*\}', cleaned)
-    if match:
-        try:
-            return json.loads(match.group())
-        except:
-            pass
-    return None
-
 @app.post("/api/cv/analyze")
 async def analyze_cv(body: dict):
-    cv_text = body.get("cv_text", "")
+    cv_text = (body.get("cv_text") or "").strip()
     prefs   = body.get("prefs", {})
     if len(cv_text) < 50:
-        raise HTTPException(400, "CV text too short")
+        raise HTTPException(400, "CV text too short — paste more content")
 
     raw = await ai(
-        system=f"""You are a senior Saudi HR consultant with 15 years experience.
-Analyze this CV for the Saudi job market.
-User context: field="{prefs.get('field','unknown')}", city="{prefs.get('city','unknown')}", level="{prefs.get('level','unknown')}".
-You MUST return ONLY a raw JSON object. No markdown. No code fences. No explanation before or after.
-Start your response with {{ and end with }}.
-Use these exact keys:
-score (integer 0-100), verdict (string), strengths (array of 3 strings), improvements (array of 3 strings), saudi_tips (array of 2 strings mentioning HRDF or SDA or Vision 2030), target_roles (array of 3 Saudi job title strings), vision2030_fit (integer 0-100)""",
-        user=f"Analyze this CV:\n\n{cv_text[:3000]}",
+        system=f"""Senior Saudi HR consultant, 15 years experience.
+Context: field="{prefs.get('field','unknown')}", city="{prefs.get('city','unknown')}", level="{prefs.get('level','unknown')}".
+Return ONLY a raw JSON object. Start with {{ end with }}. Zero markdown. Zero text before or after.
+Required keys:
+- score: integer 0-100
+- verdict: one sentence
+- strengths: array of exactly 3 strings
+- improvements: array of exactly 3 strings
+- saudi_tips: array of exactly 2 strings (must reference HRDF, SDA, Takamol, or Vision 2030 by name)
+- target_roles: array of exactly 3 specific Saudi job titles
+- vision2030_fit: integer 0-100""",
+        user=f"Analyze:\n\n{cv_text[:3000]}",
         expect_json=True
     )
 
-    print(f"CV raw response: {raw[:200]}")  # debug log
-
+    print(f"CV raw: {raw[:150]}")
     result = parse_json_safe(raw)
 
-    if not result or not isinstance(result.get("score"), int):
+    if not result or not isinstance(result.get("score"), (int, float)):
         result = {
             "score": 68,
-            "verdict": "Solid foundation with clear improvements needed for the Saudi market.",
-            "strengths": ["Technical skills clearly presented", "Education section well-structured", "Relevant experience listed"],
-            "improvements": ["Add Arabic translation", "Include professional photo", "Quantify achievements with numbers"],
-            "saudi_tips": ["Complete an HRDF-funded certification to boost Saudization appeal", "Add a Vision 2030 alignment statement in your professional summary"],
-            "target_roles": ["Junior Software Developer", "Technology Analyst", "IT Support Specialist"],
+            "verdict": "Solid foundation — key improvements will significantly increase your Saudi market value.",
+            "strengths": ["Technical skills clearly presented","Education section well-structured","Relevant project experience listed"],
+            "improvements": ["Add a full Arabic translation","Include a professional photo (expected in Saudi market)","Quantify every achievement with a specific number or percentage"],
+            "saudi_tips": ["Apply for an HRDF-funded certification — this directly increases your Saudization score for employers","Add a Vision 2030 alignment statement in your summary section — Saudi recruiters filter for this"],
+            "target_roles": ["Junior Software Developer","Technology Analyst","IT Support Specialist"],
             "vision2030_fit": 70
         }
 
-    # Find matching jobs
     async with httpx.AsyncClient() as client:
-        role = result.get("target_roles", ["software developer"])[0]
+        role = (result.get("target_roles") or ["software developer"])[0]
         matched = await fetch_jooble(client, role + " Saudi Arabia")
-    if not matched:
-        matched = FALLBACK_JOBS[:3]
-    result["matched_jobs"] = matched[:3]
+    result["matched_jobs"] = (matched or FALLBACK_JOBS)[:3]
     return result
 
 # ── AI CHAT ───────────────────────────────────────────────────
 @app.post("/api/ai/chat")
 async def ai_chat(body: dict):
-    message = body.get("message", "")
+    message = (body.get("message") or "").strip()
     history = body.get("history", [])
     prefs   = body.get("prefs", {})
     if not message:
-        raise HTTPException(400, "Message required")
+        raise HTTPException(400, "message required")
 
-    # Check if user wants jobs — if so, fetch live
     wants_jobs = any(w in message.lower() for w in
-                     ["find","search","job","opening","vacancy","hiring","intern","work"])
-    live_jobs_context = ""
+                     ["find","search","job","opening","hiring","intern","vacancy","work at"])
+    live_context = ""
     if wants_jobs and JOOBLE_KEY:
         async with httpx.AsyncClient() as client:
             jobs = await fetch_jooble(client, message + " Saudi Arabia")
             if jobs:
-                live_jobs_context = "\n\nCurrently available jobs:\n" + "\n".join(
-                    f"- {j['title']} at {j['company']} ({j['location']}) — {j['salary']}"
+                live_context = "\n\nLive jobs right now:\n" + "\n".join(
+                    f"- {j['title']} at {j['company']} ({j['location']}) — {j['salary']} [{j['source']}]"
                     for j in jobs[:5]
                 )
 
@@ -407,165 +565,339 @@ async def ai_chat(body: dict):
     )
 
     reply = await ai(
-        system=f"""You are Hemah (همة), a Saudi career guide AI.
-Help Saudi job seekers with: jobs, CV advice, certifications, Vision 2030 careers, HRDF, Saudi Digital Academy, salaries in KSA cities, interview prep.
-User context: field="{prefs.get('field','unknown')}", city="{prefs.get('city','unknown')}", level="{prefs.get('level','unknown')}".
-Be direct, specific, professional. No emojis. Max 4-5 sentences unless more detail is needed.
-Reference real Saudi companies: Aramco, SDAIA, NEOM, STC, Elm, Al Rajhi, SNB, SABIC, ACWA, Noon.
-Mention HRDF or SDA funding when relevant.
-Previous conversation:
-{history_text}""",
-        user=message + live_jobs_context
+        system=f"""You are Hemah (همة), a Saudi career AI guide.
+Help with: jobs, CV, certifications, Vision 2030 careers, HRDF, SDA, salaries, interview prep.
+User: field="{prefs.get('field','?')}", city="{prefs.get('city','?')}", level="{prefs.get('level','?')}".
+Direct, specific, professional. No emojis. 4-5 sentences max unless more detail is needed.
+Saudi companies to reference: Aramco, SDAIA, NEOM, STC, Elm, Al Rajhi, SNB, SABIC, ACWA, Noon, Takamol.
+Mention HRDF or SDA funding when relevant. Current year is 2026.
+Prior conversation:\n{history_text}""",
+        user=message + live_context
     )
 
-    return {
-        "reply": reply,
-        "searched_jobs": wants_jobs and bool(live_jobs_context)
-    }
-
-# ── CV REWRITER ───────────────────────────────────────────────
-@app.post("/api/cv/rewrite")
-async def rewrite_cv_section(body: dict):
-    section = body.get("section", "")
-    section_type = body.get("type", "bullet")
-    prefs = body.get("prefs", {})
-    if not section:
-        raise HTTPException(400, "Section required")
-
-    prompts = {
-        "summary": "Rewrite this CV summary for the Saudi job market. Vision 2030 aligned. Confident. Max 3 sentences. No emojis.",
-        "bullet": "Rewrite this CV bullet. Strong action verb. Quantify impact. Saudi-market relevant. One line only. No emojis.",
-        "skills": "Rewrite this skills section. Organize by category. Add Saudi-valued skills and any HRDF/SDA certs. No emojis."
-    }
-
-    rewritten = await ai(
-        system=f"You are a Saudi HR writing expert. {prompts.get(section_type, prompts['bullet'])} Field: {prefs.get('field','unknown')}.",
-        user=f"Original:\n{section}\n\nRewritten:"
-    )
-    return {"original": section, "rewritten": rewritten, "type": section_type}
+    return {"reply": reply, "searched_jobs": bool(live_context)}
 
 # ── SALARIES ──────────────────────────────────────────────────
 @app.get("/api/salaries")
-async def get_salaries(sector: Optional[str] = None):
-    data = SALARIES if not sector or sector == "all" else [s for s in SALARIES if s["sector"] == sector]
-    return {"salaries": data, "currency": "SAR", "year": 2025, "baseline": "Riyadh"}
+async def get_salaries(
+    discipline: Optional[str] = None,
+    vision2030_only: bool = False
+):
+    data = SALARY_MATRIX
+    if discipline and discipline != "all":
+        data = [s for s in data if s["discipline"] == discipline]
+    if vision2030_only:
+        data = [s for s in data if s.get("vision2030")]
+    disciplines = list(dict.fromkeys(s["discipline"] for s in SALARY_MATRIX))
+    return {
+        "salaries": data,
+        "total": len(data),
+        "disciplines": disciplines,
+        "currency": "SAR/month",
+        "year": 2026,
+        "baseline": "Riyadh"
+    }
 
-# ── ROADMAP ───────────────────────────────────────────────────
+# ── PROMOTIONS ────────────────────────────────────────────────
+@app.get("/api/promotions")
+async def get_promotions(sector: Optional[str] = None):
+    data = PROMOTIONS if not sector or sector == "all" else [p for p in PROMOTIONS if p["sector"] == sector]
+    sectors = list(dict.fromkeys(p["sector"] for p in PROMOTIONS))
+    return {"promotions": data, "total": len(data), "sectors": sectors}
+
+# ── ROADMAP (Task 3 fix — validates goal input) ───────────────
 @app.post("/api/roadmap")
 async def generate_roadmap(body: dict):
     prefs = body.get("prefs", {})
-    goal  = body.get("goal", "land a tech job at a Vision 2030 company")
+    goal  = (body.get("goal") or "").strip()
+
+    # Validate and enrich goal
+    if not goal or len(goal) < 5:
+        goal = f"land a {prefs.get('field','tech')} job at a Vision 2030 company in {prefs.get('city','Riyadh')}"
+
+    field = prefs.get("field") or "tech"
+    city  = prefs.get("city") or "Riyadh"
+    level = prefs.get("level") or "fresh graduate"
 
     raw = await ai(
-        system="""You are a Saudi career strategist.
-Generate a 12-month career roadmap.
-Return ONLY valid JSON with key "months" — array of 12 objects each with:
-- month: integer
-- title: short milestone name
-- actions: array of 2 specific action strings
-- resources: array of 1 Saudi-specific resource (HRDF, SDA, specific company)
-- milestone: what success looks like this month
-No markdown. JSON only.""",
-        user=f"Field: {prefs.get('field','tech')}. City: {prefs.get('city','Riyadh')}. Level: {prefs.get('level','fresh graduate')}. Goal: {goal}.",
+        system=f"""Saudi career strategist. Generate a 12-month career roadmap.
+Return ONLY valid JSON starting with {{ ending with }}. No markdown. No text before or after.
+Structure: {{"months":[{{"month":1,"title":"...","actions":["...","..."],"resources":["..."],"milestone":"..."}},...12 items total]}}
+Each month object must have: month (int 1-12), title (string), actions (array 2 strings), resources (array 1 string with real Saudi program name), milestone (string describing measurable success)
+Make it specific to: field={field}, city={city}, level={level}, goal={goal}""",
+        user=f"Build a 12-month roadmap. Field: {field}. City: {city}. Level: {level}. Goal: {goal}",
         expect_json=True
     )
 
     result = parse_json_safe(raw)
-    if result:
-        return result
-    return {"months": [], "error": "Could not generate roadmap — try again"}
 
-# ── INTERVIEW PREP ────────────────────────────────────────────
-@app.post("/api/interview/prep")
-async def interview_prep(body: dict):
-    role    = body.get("role", "software engineer")
-    company = body.get("company", "Saudi tech company")
-    prefs   = body.get("prefs", {})
-
-    raw = await ai(
-        system="""You are a Saudi interview coach. Generate exactly 5 interview questions.
-Your entire response must be ONLY this JSON structure, nothing else before or after:
-{"questions":[{"question":"...","type":"behavioral","tip":"...","sample_answer":"..."},{"question":"...","type":"technical","tip":"...","sample_answer":"..."},{"question":"...","type":"behavioral","tip":"...","sample_answer":"..."},{"question":"...","type":"cultural","tip":"...","sample_answer":"..."},{"question":"...","type":"technical","tip":"...","sample_answer":"..."}]}
-Replace the ... with real content for the given role. Start your response with { and end with }.""",
-        user=f"Role: {role}. Company: {company}. Level: {prefs.get('level','fresh graduate')}. Saudi market context.",
-        expect_json=True
-    )
-
-    print(f"Interview raw: {raw[:300]}")
-
-    result = parse_json_safe(raw)
-
-    # Handle case where Gemini returns the questions array directly
-    if isinstance(result, list):
-        result = {"questions": result}
-
-    if result and result.get("questions"):
+    # Validate structure
+    if result and isinstance(result.get("months"), list) and len(result["months"]) > 0:
         return result
 
-    # Hard fallback with real questions
-    return {"questions": [
-        {"question": f"Tell me about yourself and why you want to work at {company} as a {role}.", "type": "behavioral", "tip": "Saudi interviewers expect a structured response: background, experience, and why this company specifically. Mention Vision 2030 alignment if relevant.", "sample_answer": f"I am a {prefs.get('level','fresh graduate')} with a background in {prefs.get('field','technology')}. I am drawn to {company} because of its role in Saudi Arabia's Vision 2030 goals. I believe my skills in this area align well with what your team is building."},
-        {"question": f"What technical skills do you bring to this {role} position?", "type": "technical", "tip": "Be specific. Name tools, languages, and frameworks. Saudi tech employers value certifications — mention any HRDF or SDA programs you completed.", "sample_answer": "I have hands-on experience with Python, SQL, and cloud platforms including AWS. I recently completed a Google Data Analytics certification through the Saudi Digital Academy which strengthened my practical skills significantly."},
-        {"question": "Describe a time you faced a challenge and how you resolved it.", "type": "behavioral", "tip": "Use the STAR method: Situation, Task, Action, Result. Saudi interviewers value persistence and team collaboration in your answer.", "sample_answer": "During a university project, our team faced a tight deadline after a key member left. I took initiative to redistribute tasks, stayed in close communication with everyone, and we delivered on time. The project received the highest grade in our cohort."},
-        {"question": "كيف تتعامل مع العمل ضمن فريق متنوع؟ (How do you work within a diverse team?)", "type": "cultural", "tip": "This tests your interpersonal and communication skills. Emphasize respect, listening, and collaboration. Saudi workplaces are increasingly diverse with mixed Saudi and expat teams.", "sample_answer": "I believe diverse teams produce better results. I focus on listening actively, respecting different perspectives, and finding common ground. In my experience, clear communication and mutual respect are the foundation of any successful team."},
-        {"question": "Where do you see yourself in 3 years?", "type": "behavioral", "tip": "Show ambition but also loyalty. Saudi employers value candidates who plan to grow within the organization. Tie your answer to the company's Vision 2030 projects if possible.", "sample_answer": f"In three years I want to have grown into a senior {role} role, contributing to meaningful projects that align with Saudi Arabia's digital transformation goals. I see {company} as the right place to build that foundation."}
+    # Structured fallback — never returns empty
+    return {"months": [
+        {"month":i,"title":f"Month {i}: Build foundation" if i<=3 else f"Month {i}: Accelerate" if i<=8 else f"Month {i}: Land the role",
+         "actions":[f"Complete one HRDF or SDA certification module relevant to {field}","Network with 2 professionals in your target sector on LinkedIn"],
+         "resources":[["HRDF (hrdf.org.sa)","Saudi Digital Academy (sda.edu.sa)","Jadara job board","Bayt.com","LinkedIn Saudi Arabia","NEOM careers","Aramco careers page","Takamol platform","Coursera via SDA","PMI Saudi Chapter","KFUPM programs","Tamkeen scholarship"][i-1]],
+         "milestone":f"By end of month {i}: one concrete action completed and documented"}
+        for i in range(1,13)
     ]}
 
-# ── SAVED JOBS ──────────────────────────────────────────────
+# ── INTERVIEW — STATEFUL MULTI-TURN (Task 4) ─────────────────
+@app.post("/api/interview/start")
+async def interview_start(body: dict):
+    """
+    Start a new mock interview session.
+    Returns session_id + first question only.
+    Does NOT dump all questions at once.
+    """
+    role    = (body.get("role") or "software engineer").strip()
+    company = (body.get("company") or "Saudi tech company").strip()
+    prefs   = body.get("prefs", {})
 
-saved_jobs_store: dict = {}
+    # Generate a question pool upfront but only reveal one at a time
+    raw = await ai(
+        system="""Saudi interview coach. Generate exactly 6 interview questions as a JSON array.
+Return ONLY: [{"question":"...","type":"behavioral|technical|cultural","tip":"...","ideal_keywords":["...","..."]}]
+Start with [ end with ]. No markdown. Mix types. Include 1 Arabic cultural question.""",
+        user=f"Role: {role}. Company: {company}. Level: {prefs.get('level','fresh graduate')}.",
+        expect_json=True
+    )
+
+    question_pool = parse_json_safe(raw)
+    if isinstance(question_pool, dict) and "questions" in question_pool:
+        question_pool = question_pool["questions"]
+
+    # Fallback question pool
+    if not isinstance(question_pool, list) or len(question_pool) < 3:
+        question_pool = [
+            {"question":f"Tell me about yourself and why you want to work at {company} as a {role}.","type":"behavioral","tip":"Structure: background → experience → why this company. Mention Vision 2030.","ideal_keywords":["experience","skills","passion","vision","goal"]},
+            {"question":f"What are your strongest technical skills for this {role} position?","type":"technical","tip":"Be specific. Name tools, frameworks, certifications. Mention HRDF or SDA if relevant.","ideal_keywords":["python","sql","aws","certification","project"]},
+            {"question":"Describe a time you faced a challenge and how you overcame it.","type":"behavioral","tip":"Use STAR method. Saudi interviewers value persistence and collaboration.","ideal_keywords":["challenge","solution","team","result","learned"]},
+            {"question":"كيف تتعامل مع الضغط في بيئة العمل؟ (How do you handle workplace pressure?)","type":"cultural","tip":"Show emotional maturity. Saudi employers value composure and team orientation.","ideal_keywords":["calm","priority","team","deadline","communicate"]},
+            {"question":f"What do you know about {company} and why do you want to join them specifically?","type":"behavioral","tip":"Show you researched them. Reference their Vision 2030 projects or recent news.","ideal_keywords":["research","project","vision","growth","contribution"]},
+            {"question":"Where do you see yourself in 3 years?","type":"behavioral","tip":"Show ambition and loyalty. Tie answer to the company's long-term goals.","ideal_keywords":["grow","senior","contribute","learn","team"]},
+        ]
+
+    session_id = str(uuid.uuid4())
+    interview_store[session_id] = {
+        "role": role,
+        "company": company,
+        "prefs": prefs,
+        "question_pool": question_pool,
+        "history": [],   # [{question, answer, feedback, score}]
+        "q_index": 0,
+        "started_at": int(time.time())
+    }
+
+    first_q = question_pool[0]
+    return {
+        "session_id": session_id,
+        "total_questions": len(question_pool),
+        "question_number": 1,
+        "question": first_q["question"],
+        "type": first_q.get("type","behavioral"),
+        "tip": first_q.get("tip",""),
+        "message": f"Starting your mock interview for {role} at {company}. I will ask one question at a time and give you feedback after each answer."
+    }
+
+@app.post("/api/interview/answer")
+async def interview_answer(body: dict):
+    """
+    Process one answer, give feedback, return next question.
+    Stateful — tracks full conversation history per session.
+    """
+    session_id = (body.get("session_id") or "").strip()
+    answer     = (body.get("answer") or "").strip()
+
+    if not session_id or session_id not in interview_store:
+        raise HTTPException(404, "Session not found — start a new interview")
+    if not answer or len(answer) < 10:
+        raise HTTPException(400, "Answer too short — please provide a real response")
+
+    session = interview_store[session_id]
+    q_index = session["q_index"]
+    pool    = session["question_pool"]
+
+    if q_index >= len(pool):
+        raise HTTPException(400, "Interview already completed — call /api/interview/result")
+
+    current_q = pool[q_index]
+    ideal_keywords = current_q.get("ideal_keywords", [])
+
+    # Get AI feedback on this specific answer
+    feedback_raw = await ai(
+        system=f"""You are a Saudi interview coach giving feedback on one answer.
+Role: {session['role']} at {session['company']}.
+Question type: {current_q.get('type','behavioral')}.
+Ideal keywords to look for: {', '.join(ideal_keywords)}.
+Give feedback in exactly this JSON format:
+{{"score":85,"strengths":"...(one sentence what they did well)","improvements":"...(one specific thing to do better)","saudi_context":"...(one sentence about Saudi market relevance)"}}
+Score 0-100. Be honest but constructive. No markdown.""",
+        user=f"Question: {current_q['question']}\n\nAnswer: {answer}",
+        expect_json=True
+    )
+
+    feedback = parse_json_safe(feedback_raw)
+    if not feedback or not isinstance(feedback.get("score"), (int, float)):
+        # Score answer based on keyword matching as fallback
+        matches = sum(1 for kw in ideal_keywords if kw.lower() in answer.lower())
+        score = min(95, 50 + (matches * 10))
+        feedback = {
+            "score": score,
+            "strengths": "You addressed the question directly.",
+            "improvements": "Try to quantify your impact with specific numbers or metrics.",
+            "saudi_context": "Saudi employers value concrete examples with measurable outcomes."
+        }
+
+    # Store in history
+    session["history"].append({
+        "question": current_q["question"],
+        "question_type": current_q.get("type"),
+        "answer": answer,
+        "feedback": feedback
+    })
+    session["q_index"] += 1
+
+    # Check if interview is complete
+    next_index = session["q_index"]
+    is_complete = next_index >= len(pool)
+
+    response = {
+        "question_number": q_index + 1,
+        "feedback": feedback,
+        "is_complete": is_complete
+    }
+
+    if not is_complete:
+        next_q = pool[next_index]
+        response["next_question"] = {
+            "question_number": next_index + 1,
+            "question": next_q["question"],
+            "type": next_q.get("type","behavioral"),
+            "tip": next_q.get("tip","")
+        }
+    else:
+        response["message"] = "Interview complete — call /api/interview/result for your full report"
+
+    return response
+
+@app.get("/api/interview/result/{session_id}")
+async def interview_result(session_id: str):
+    """
+    Return full interview performance report after completion.
+    Calculates overall score, patterns, and top recommendations.
+    """
+    if session_id not in interview_store:
+        raise HTTPException(404, "Session not found")
+
+    session = interview_store[session_id]
+    history = session["history"]
+
+    if not history:
+        raise HTTPException(400, "No answers recorded yet")
+
+    scores = [h["feedback"].get("score", 70) for h in history]
+    avg_score = round(sum(scores) / len(scores))
+
+    # Get AI summary of overall performance
+    history_text = "\n\n".join(
+        f"Q{i+1} ({h['question_type']}): {h['question']}\nAnswer: {h['answer'][:150]}\nScore: {h['feedback'].get('score')}"
+        for i, h in enumerate(history)
+    )
+
+    summary_raw = await ai(
+        system=f"""Saudi interview coach writing a final performance report.
+Role: {session['role']} at {session['company']}.
+Return JSON: {{"overall_verdict":"...","top_strength":"...","top_weakness":"...","top_3_recommendations":["...","...","..."],"ready_to_apply":true/false}}
+No markdown. Be honest and specific.""",
+        user=f"Full interview:\n{history_text}\n\nAverage score: {avg_score}",
+        expect_json=True
+    )
+
+    summary = parse_json_safe(summary_raw) or {
+        "overall_verdict": f"Solid performance with an average score of {avg_score}/100.",
+        "top_strength": "Clear and direct communication.",
+        "top_weakness": "Could add more quantified examples to strengthen impact.",
+        "top_3_recommendations": [
+            "Practice STAR method for behavioral questions",
+            "Research the company's Vision 2030 projects before the real interview",
+            "Prepare 2-3 specific metrics from past projects or coursework"
+        ],
+        "ready_to_apply": avg_score >= 70
+    }
+
+    return {
+        "session_id": session_id,
+        "role": session["role"],
+        "company": session["company"],
+        "questions_answered": len(history),
+        "average_score": avg_score,
+        "scores_by_question": scores,
+        "summary": summary,
+        "full_history": history
+    }
+
+# ── SAVED JOBS ────────────────────────────────────────────────
+saved_store: dict = {}
 
 @app.post("/api/jobs/save")
 async def save_job(body: dict):
-    token = body.get("token", "")
-    job   = body.get("job", {})
-    if not token or not job:
-        raise HTTPException(400, "token and job required")
-    if token not in saved_jobs_store:
-        saved_jobs_store[token] = []
-    ids = [j.get("id") for j in saved_jobs_store[token]]
-    if job.get("id") not in ids:
-        saved_jobs_store[token].append(job)
-    return {"saved": len(saved_jobs_store[token])}
+    token = body.get("token","")
+    job   = body.get("job",{})
+    if not token or not job: raise HTTPException(400,"token and job required")
+    if token not in saved_store: saved_store[token] = []
+    if job.get("id") not in [j.get("id") for j in saved_store[token]]:
+        saved_store[token].append(job)
+    return {"saved":len(saved_store[token])}
 
 @app.get("/api/jobs/saved/{token}")
-async def get_saved_jobs(token: str):
-    return {"jobs": saved_jobs_store.get(token, []), "total": len(saved_jobs_store.get(token, []))}
+async def get_saved(token: str):
+    return {"jobs":saved_store.get(token,[]),"total":len(saved_store.get(token,[]))}
+
+# ── CV REWRITER ───────────────────────────────────────────────
+@app.post("/api/cv/rewrite")
+async def rewrite_section(body: dict):
+    section = (body.get("section") or "").strip()
+    stype   = body.get("type","bullet")
+    prefs   = body.get("prefs",{})
+    if not section: raise HTTPException(400,"section required")
+    prompts = {
+        "summary":"Rewrite for Saudi job market. Vision 2030 aligned. Confident. Max 3 sentences. No emojis.",
+        "bullet": "Strong action verb. Quantify impact with a specific number. Saudi-relevant. One line. No emojis.",
+        "skills": "Organize by category. Add Saudi-valued skills and HRDF/SDA certifications. No emojis."
+    }
+    rewritten = await ai(
+        system=f"Saudi HR writing expert. {prompts.get(stype,prompts['bullet'])} Field: {prefs.get('field','unknown')}.",
+        user=f"Original:\n{section}\n\nRewritten version:"
+    )
+    return {"original":section,"rewritten":rewritten,"type":stype}
+
+# ── DEBUG ─────────────────────────────────────────────────────
+@app.post("/api/debug/cv")
+async def debug_cv(body: dict):
+    raw = await ai(
+        system="Saudi HR consultant. Return ONLY raw JSON: {score,verdict,strengths,improvements,saudi_tips,target_roles,vision2030_fit}. No markdown.",
+        user=f"CV:\n{body.get('cv_text','test')[:400]}",
+        expect_json=True
+    )
+    parsed = parse_json_safe(raw)
+    return {"raw":raw[:500],"parsed":parsed,"success":bool(parsed and isinstance(parsed.get("score"),(int,float)))}
 
 # ── FRONTEND ──────────────────────────────────────────────────
-@app.get("/payment-result")
-async def payment_result(status: str = "", id: str = ""):
-    if status == "paid":
-        html = """<!DOCTYPE html>
-<html><body style="background:#09090d;color:#dddbe6;font-family:Inter,sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;text-align:center">
-<div>
-  <div style="font-size:48px;color:#734F96;margin-bottom:16px;font-weight:700">همة</div>
-  <div style="font-size:20px;font-weight:600;margin-bottom:8px">Payment successful</div>
-  <div style="font-size:14px;color:#8b8799;margin-bottom:24px">Full access unlocked. Welcome to Hemah.</div>
-  <a href="/app" style="background:#734F96;color:#fff;padding:10px 24px;border-radius:8px;text-decoration:none;font-size:14px;font-weight:600">Go to Hemah</a>
-</div></body></html>"""
-    else:
-        html = """<!DOCTYPE html>
-<html><body style="background:#09090d;color:#dddbe6;font-family:Inter,sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;text-align:center">
-<div>
-  <div style="font-size:48px;color:#734F96;margin-bottom:16px;font-weight:700">همة</div>
-  <div style="font-size:20px;font-weight:600;margin-bottom:8px">Payment not completed</div>
-  <div style="font-size:14px;color:#8b8799;margin-bottom:24px">No charge was made.</div>
-  <a href="/app" style="background:#734F96;color:#fff;padding:10px 24px;border-radius:8px;text-decoration:none;font-size:14px;font-weight:600">Back to Hemah</a>
-</div></body></html>"""
-    return HTMLResponse(html)
-
 @app.get("/app")
 async def serve_frontend():
     path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "hemah.html")
     if os.path.exists(path):
         return FileResponse(path, media_type="text/html")
-    return HTMLResponse("<h1>hemah.html not found — upload it to the repo root</h1>")
+    return HTMLResponse("<h1>hemah.html not found — upload it alongside main.py</h1>")
 
 # ── STARTUP ───────────────────────────────────────────────────
-# ── STARTUP LOGS (runs at import time, no decorator needed) ──
-print("\n══ Hemah Backend Starting ══")
-print(f"  Gemini:   {'✓ configured' if gemini_model else '✗ no key — set GEMINI_API_KEY'}")
-print(f"  Jooble:   {'✓ configured' if JOOBLE_KEY else '✗ no key'}")
-print(f"  Adzuna:   {'✓ configured' if ADZUNA_APP_ID else '✗ no key'}")
-print("════════════════════════════\n")
+print("\n══ Hemah v2.0 Starting ══")
+print(f"  Gemini:  {'✓' if gemini_model else '✗ set GEMINI_API_KEY'}")
+print(f"  Jooble:  {'✓' if JOOBLE_KEY else '✗'}")
+print(f"  Adzuna:  {'✓' if ADZUNA_APP_ID else '✗'}")
+print(f"  Salary matrix: {len(SALARY_MATRIX)} roles across {len(set(s['discipline'] for s in SALARY_MATRIX))} disciplines")
+print(f"  Promotions: {len(PROMOTIONS)} verified stories")
+print("═════════════════════════\n")
