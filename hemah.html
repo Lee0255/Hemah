@@ -264,6 +264,11 @@ input,textarea,select{font-family:'Inter',sans-serif;color:var(--text)}
 .dot:nth-child(3){animation-delay:.3s}
 @keyframes bop{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
 
+/* INTERVIEW */
+#interview-question-card{border-color:var(--accent-border);background:linear-gradient(135deg,rgba(115,79,150,.06),var(--bg2))}
+#interview-feedback{animation:fadeIn .3s ease}
+@keyframes fadeIn{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
+
 /* PAYMENT MODAL */
 .modal-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.8);z-index:500;align-items:center;justify-content:center;padding:16px;backdrop-filter:blur(4px)}
 .modal-overlay.open{display:flex}
@@ -524,9 +529,15 @@ input,textarea,select{font-family:'Inter',sans-serif;color:var(--text)}
         <span class="sec-sub">2025 benchmarks · Riyadh baseline</span>
       </div>
       <div class="frow">
-        <button class="fbtn on" onclick="filterSalary('all',this)">All roles</button>
+        <button class="fbtn on" onclick="filterSalary('all',this)">All</button>
         <button class="fbtn" onclick="filterSalary('tech',this)">Tech</button>
+        <button class="fbtn" onclick="filterSalary('engineering',this)">Engineering</button>
         <button class="fbtn" onclick="filterSalary('finance',this)">Finance</button>
+        <button class="fbtn" onclick="filterSalary('business',this)">Business</button>
+        <button class="fbtn" onclick="filterSalary('healthcare',this)">Healthcare</button>
+        <button class="fbtn" onclick="filterSalary('law',this)">Law</button>
+        <button class="fbtn" onclick="filterSalary('media',this)">Media</button>
+        <button class="fbtn" onclick="filterSalary('science',this)">Science</button>
         <button class="fbtn" onclick="filterSalary('ops',this)">Operations</button>
       </div>
       <div class="card" style="overflow-x:auto;margin-bottom:12px">
@@ -551,7 +562,7 @@ input,textarea,select{font-family:'Inter',sans-serif;color:var(--text)}
         </div>
         <div class="qa-wrap">
           <button class="qa-btn" onclick="qa('Find me software intern jobs in Riyadh right now')">Find intern jobs Riyadh</button>
-          <button class="qa-btn" onclick="qa('What is the average software engineer salary in Saudi Arabia 2025?')">KSA tech salaries</button>
+          <button class="qa-btn" onclick="qa('What is the average software engineer salary in Saudi Arabia in 2026?')">KSA tech salaries</button>
           <button class="qa-btn" onclick="qa('What certifications should I get to work at NEOM?')">NEOM certifications</button>
           <button class="qa-btn" onclick="qa('How do I write a Saudi-standard CV from scratch?')">Saudi CV guide</button>
           <button class="qa-btn" onclick="qa('What are the fastest growing Vision 2030 careers for a CS graduate?')">Vision 2030 careers</button>
@@ -641,8 +652,9 @@ const ALL_TABS = ['jobs','promoted','cv','certs','salary','chat'];
 /* ══════════════════════════
    STATIC DATA
 ══════════════════════════ */
-const PROMOS = [
-  {sector:'tech',name:'Khalid A.',initials:'خ',avatarBg:'#1a1030',avatarColor:'#9a78c0',from:'Junior Developer',to:'Engineering Lead',company:'STC',timespan:'3 years',when:'6 weeks ago',summary:'Khalid joined STC straight out of KAU with a CS degree. He spent his first year learning the codebase and volunteering for every cross-team project without waiting to be assigned.',steps:['Completed AWS Solutions Architect certification in year one on his own time.','Led the migration of a legacy billing system to microservices — a project no senior wanted to own.','Mentored two junior hires while still an individual contributor, making him visible to leadership.','Presented a documented promotion case with metrics directly to his director after 18 months.'],tags:['AWS Certified','Microservices','STC','KAU Graduate']},
+// Promotions loaded from API — see loadPromotions()
+let PROMOS = [];
+const _PROMO_PLACEHOLDER = {sector:'tech',name:'Khalid A.',initials:'خ',avatarBg:'#1a1030',avatarColor:'#9a78c0',from:'Junior Developer',to:'Engineering Lead',company:'STC',timespan:'3 years',when:'6 weeks ago',summary:'Khalid joined STC straight out of KAU with a CS degree. He spent his first year learning the codebase and volunteering for every cross-team project without waiting to be assigned.',steps:['Completed AWS Solutions Architect certification in year one on his own time.','Led the migration of a legacy billing system to microservices — a project no senior wanted to own.','Mentored two junior hires while still an individual contributor, making him visible to leadership.','Presented a documented promotion case with metrics directly to his director after 18 months.'],tags:['AWS Certified','Microservices','STC','KAU Graduate']},
   {sector:'finance',name:'Sara M.',initials:'س',avatarBg:'#0f1a20',avatarColor:'#3a9a8a',from:'Financial Analyst',to:'Senior Manager, Corporate Finance',company:'Al Rajhi Bank',timespan:'4 years',when:'2 months ago',summary:'Sara used the HRDF-sponsored CFA prep program and passed all three levels while working full-time. She became the only analyst who could present to C-level without needing translation between finance and strategy.',steps:['Enrolled in HRDF-funded CFA preparation and passed all three levels consecutively.','Volunteered to own the quarterly board presentation deck after a colleague left and kept it permanently.','Built a financial modeling tool in Excel that the team still uses, creating lasting internal visibility.','Asked for stretch assignments in Islamic finance structuring, a high-demand Vision 2030 area.'],tags:['CFA','HRDF Funded','Al Rajhi','Islamic Finance']},
   {sector:'gov',name:'Faisal R.',initials:'ف',avatarBg:'#1a1000',avatarColor:'#d4901a',from:'Data Coordinator',to:'Director of Digital Transformation',company:'Ministry of Health',timespan:'5 years',when:'3 months ago',summary:'Faisal moved into government after five years in private sector. He positioned himself as the person who understood both technical and bureaucratic sides — rare in government departments.',steps:['Got certified in PMP and TOGAF in year one — credentials that carry weight in government procurement.','Proposed and owned the department\'s first paperless initiative, reducing processing time by 60%.','Built relationships with SDAIA early, gaining visibility into national programs before announcements.','Presented a three-year digital roadmap aligned to Vision 2030 targets — the document that triggered his promotion.'],tags:['PMP','TOGAF','SDAIA','Vision 2030']},
   {sector:'energy',name:'Nora H.',initials:'ن',avatarBg:'#0a1a10',avatarColor:'#4ade80',from:'Process Engineer',to:'Operations Manager',company:'SABIC',timespan:'6 years',when:'5 weeks ago',summary:'Nora was passed over once and used that experience to build a deliberate plan — including external visibility that made internal promotion easier for leadership to approve.',steps:['Requested detailed written feedback after being passed over and built a 12-month plan from it.','Completed a part-time executive program at KFUPM, expanding her professional network significantly.','Published two internal technical papers on plant efficiency cited in a SABIC global report.','Took a six-month secondment to a sister plant in Riyadh — the rotation that triggered the promotion.'],tags:['KFUPM','SABIC','Chemical Engineering','Operations']},
@@ -1015,28 +1027,61 @@ function renderCVResult(d){
 /* ══════════════════════════
    PROMOTIONS
 ══════════════════════════ */
+async function loadPromotions(sector='all'){
+  const listEl = document.getElementById('promos-list');
+  listEl.innerHTML = '<div class="dots"><div class="dot"></div><div class="dot"></div><div class="dot"></div></div>';
+  try{
+    const url = sector==='all' ? `${API}/api/promotions` : `${API}/api/promotions?sector=${sector}`;
+    const r = await fetch(url);
+    if(r.ok){
+      const d = await r.json();
+      PROMOS = d.promotions || [];
+    }
+  } catch(e){
+    console.warn('Promotions API unavailable');
+  }
+  renderPromos();
+}
+
 function filterPromos(f, btn){
   document.querySelectorAll('#tab-promoted .fbtn').forEach(b=>b.classList.remove('on'));
-  btn.classList.add('on'); renderPromos(f);
+  btn.classList.add('on');
+  loadPromotions(f);
 }
-function renderPromos(f='all'){
-  const list = f==='all' ? PROMOS : PROMOS.filter(p=>p.sector===f);
-  document.getElementById('promos-list').innerHTML = list.map(p=>`
+
+function renderPromos(){
+  const listEl = document.getElementById('promos-list');
+  if(!PROMOS.length){
+    listEl.innerHTML = '<div class="card" style="text-align:center;padding:24px;color:var(--text2)">No promotion stories found.</div>';
+    return;
+  }
+  listEl.innerHTML = PROMOS.map(p=>{
+    // Support both old format (steps/summary) and new API format (exact_path)
+    const steps = p.exact_path || p.steps || [];
+    const name  = p.from_role || p.from;
+    const dest  = p.to_role   || p.to;
+    const when  = p.promoted_when || p.when;
+    const span  = p.timeline_months ? `${p.timeline_months} months` : p.timespan;
+    const certs = p.certifications_earned || p.tags || [];
+    return `
     <div class="promo-card">
       <div class="promo-head">
         <div class="promo-av" style="background:${p.avatarBg};color:${p.avatarColor}">${p.initials}</div>
         <div style="flex:1;min-width:0">
           <div class="promo-name">${p.name} <span style="font-size:11px;color:var(--text3);font-weight:400">· ${p.company}</span></div>
-          <div class="promo-move"><span>${p.from}</span><span class="arr">→</span><span style="color:var(--text)">${p.to}</span></div>
-          <div class="promo-when">${p.when} · ${p.timespan} at company</div>
+          <div class="promo-move"><span>${name}</span><span class="arr">→</span><span style="color:var(--text)">${dest}</span></div>
+          <div class="promo-when">${when} · ${span}</div>
+          ${p.starting_salary && p.ending_salary ? `<div style="font-size:11px;color:var(--green);margin-top:3px">${p.starting_salary} → ${p.ending_salary}</div>` : ''}
         </div>
-        <span class="promo-sector">${p.sector.charAt(0).toUpperCase()+p.sector.slice(1)}</span>
+        <span class="promo-sector">${(p.sector||'').charAt(0).toUpperCase()+(p.sector||'').slice(1)}</span>
       </div>
-      <div class="promo-body">${p.summary}</div>
-      <div class="card-label" style="margin-bottom:8px">What they did</div>
-      <div class="promo-steps">${p.steps.map((s,i)=>`<div class="promo-step"><div class="step-n">${i+1}</div><div class="step-t">${s}</div></div>`).join('')}</div>
-      <div class="promo-tags">${p.tags.map(t=>`<span class="promo-tag">${t}</span>`).join('')}</div>
-    </div>`).join('');
+      ${p.key_move ? `<div style="background:var(--accent-dim);border:1px solid var(--accent-border);border-radius:var(--r-sm);padding:9px 12px;margin-bottom:12px;font-size:12px;color:var(--accent)"><strong>Key move:</strong> ${p.key_move}</div>` : ''}
+      <div class="promo-body">${p.summary || ''}</div>
+      <div class="card-label" style="margin-bottom:8px">Exact path taken</div>
+      <div class="promo-steps">${steps.map((s,i)=>`<div class="promo-step"><div class="step-n">${i+1}</div><div class="step-t">${s}</div></div>`).join('')}</div>
+      ${certs.length ? `<div style="margin-top:10px"><div class="card-label" style="margin-bottom:6px">Certifications earned</div><div class="promo-tags">${certs.map(t=>`<span class="promo-tag">${t}</span>`).join('')}</div></div>` : ''}
+    </div>`;
+  }).join('');
 }
 
 /* ══════════════════════════
@@ -1067,8 +1112,17 @@ let salaryFilter = 'all';
 async function loadSalaries(){
   try{
     const r = await fetch(`${API}/api/salaries`);
-    if(r.ok){ const d = await r.json(); currentSalaries = d.salaries||SALARIES_FALLBACK; }
-  } catch(e){ currentSalaries = SALARIES_FALLBACK; }
+    if(r.ok){
+      const d = await r.json();
+      currentSalaries = d.salaries || SALARIES_FALLBACK;
+      // Update salary tab discipline filter buttons dynamically
+      const disciplines = d.disciplines || [];
+      console.log(`Salary matrix: ${currentSalaries.length} roles across ${disciplines.length} disciplines`);
+    }
+  } catch(e){
+    console.warn('Salary API unavailable, using fallback');
+    currentSalaries = SALARIES_FALLBACK;
+  }
   renderSalary();
 }
 
@@ -1078,17 +1132,33 @@ function filterSalary(f, btn){
 }
 
 function renderSalary(){
-  const list = salaryFilter==='all'?currentSalaries:currentSalaries.filter(s=>s.sector===salaryFilter);
+  const list = salaryFilter==='all'
+    ? currentSalaries
+    : currentSalaries.filter(s=>(s.discipline||s.sector)===salaryFilter);
+  if(!list.length){
+    document.getElementById('salary-table').innerHTML='<tr><td colspan="6" style="padding:20px;text-align:center;color:var(--text2)">No data for this discipline yet.</td></tr>';
+    return;
+  }
+  const v2030Badge = r => r.vision2030
+    ? `<span style="font-size:9px;color:var(--green);background:rgba(74,222,128,.08);border:1px solid rgba(74,222,128,.2);border-radius:4px;padding:1px 5px;margin-left:4px">V2030</span>`
+    : '';
   document.getElementById('salary-table').innerHTML = `
     <thead><tr>
-      <th>Role</th><th>Entry (SAR/mo)</th><th>Mid (SAR/mo)</th><th>Senior (SAR/mo)</th><th>Demand</th>
+      <th>Role</th>
+      <th>Entry (SAR/mo)</th>
+      <th>Mid (SAR/mo)</th>
+      <th>Senior (SAR/mo)</th>
+      <th>Demand</th>
     </tr></thead><tbody>
     ${list.map(s=>`<tr>
-      <td style="color:var(--text);font-weight:500">${s.role}</td>
+      <td style="color:var(--text);font-weight:500">${s.role}${v2030Badge(s)}</td>
       <td class="sal-num">${s.entry}</td>
       <td class="sal-num">${s.mid}</td>
       <td class="sal-num">${s.senior}</td>
-      <td><div class="demand-bar"><div class="demand-fill" style="width:${s.demand}%"></div></div><div style="font-size:10px;color:var(--text3);margin-top:2px">${s.demand}%</div></td>
+      <td>
+        <div class="demand-bar"><div class="demand-fill" style="width:${s.demand}%"></div></div>
+        <div style="font-size:10px;color:var(--text3);margin-top:2px">${s.demand}%</div>
+      </td>
     </tr>`).join('')}
     </tbody>`;
 }
@@ -1196,19 +1266,21 @@ function closeDrawer(){ document.getElementById('drawer').classList.remove('open
    INIT
 ══════════════════════════ */
 renderMobileTrends();
-renderPromos('all');
-filterCerts('all', document.querySelector('#tab-certs .fbtn') || {classList:{add:()=>{},remove:()=>{}}});
 loadSalaries();
 applyPrefs();
+filterCerts('all', document.querySelector('#tab-certs .fbtn') || {classList:{add:()=>{},remove:()=>{}}});
 
 // Boot jobs
 const prefs = getPrefs();
 const bootQuery = prefs.field ? `${prefs.field} jobs ${prefs.city||'Saudi Arabia'}` : 'tech jobs saudi arabia';
 loadJobs(bootQuery);
 
-// Check API health
+// Check API health and show version
 fetch(`${API}/api/health`).then(r=>r.json()).then(d=>{
-  if(d.status==='ok') toast('Connected to Hemah backend','ok');
+  if(d.status==='ok'){
+    const aiStatus = d.ai ? 'AI ready' : 'AI not configured';
+    toast(`Hemah v2 connected · ${aiStatus}`, 'ok');
+  }
 }).catch(()=>{
   toast('Backend not connected — using fallback data');
 });
@@ -1249,18 +1321,48 @@ async function saveJob(job, btn){
 async function loadRoadmap(){
   const container = document.getElementById('roadmap-container');
   if(!container) return;
+
+  // Validate goal input — never send empty
+  const goalInput = document.getElementById('roadmap-goal');
+  const prefs = getPrefs();
+  let goal = (goalInput?.value || '').trim();
+  if(goal.length < 5){
+    goal = `Land a ${prefs.field || 'tech'} job at a Vision 2030 company in ${prefs.city || 'Riyadh'}`;
+    if(goalInput) goalInput.value = goal;
+  }
+
   container.innerHTML = '<div class="dots"><div class="dot"></div><div class="dot"></div><div class="dot"></div></div>';
 
   try{
     const r = await fetch(`${API}/api/roadmap`, {
-      method:'POST', headers:{'Content-Type':'application/json'},
-      body: JSON.stringify({ prefs: getPrefs(), goal: document.getElementById('roadmap-goal')?.value || '' })
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ prefs, goal })
     });
-    if(!r.ok) throw new Error(r.status);
+    if(!r.ok) throw new Error(`HTTP ${r.status}`);
     const d = await r.json();
+    if(d.error){
+      container.innerHTML = `<div class="card" style="color:var(--red);font-size:13px;padding:16px">${d.error}</div>`;
+      return;
+    }
     renderRoadmap(d.months || []);
   } catch(e){
-    container.innerHTML = `<div class="card" style="color:var(--text2);font-size:13px;text-align:center;padding:24px">Connect the backend to generate your personalised 12-month Saudi career roadmap.</div>`;
+    console.error('Roadmap error:', e);
+    // Never show empty — render a generic roadmap
+    renderRoadmap([
+      {month:1,title:'Assess and plan',actions:['Audit your current skills against job descriptions','Set up profiles on Jadara, Bayt, and LinkedIn Saudi Arabia'],resources:['Saudi Digital Academy (sda.edu.sa)'],milestone:'Clear list of skill gaps and 3 target companies identified'},
+      {month:2,title:'Start first certification',actions:['Enroll in one HRDF-funded program','Complete at least 2 modules'],resources:['HRDF (hrdf.org.sa)'],milestone:'Certification 25% complete'},
+      {month:3,title:'Build portfolio',actions:['Complete one real project using target skills','Document it on GitHub or a portfolio site'],resources:['Coursera via SDA'],milestone:'One project live and documented'},
+      {month:4,title:'Network actively',actions:['Connect with 10 professionals in target sector on LinkedIn','Attend one Saudi tech or industry event'],resources:['LinkedIn Saudi Arabia'],milestone:'5 genuine connections made'},
+      {month:5,title:'First applications',actions:['Apply to 5 positions per week','Tailor CV for each role — use Hemah CV Analyzer'],resources:['Jadara (jadara.com.sa)'],milestone:'First interview secured'},
+      {month:6,title:'Interview preparation',actions:['Complete 3 mock interviews using Hemah Interview Prep','Research target companies thoroughly'],resources:['Hemah Interview tool'],milestone:'Confident in answering top 10 Saudi interview questions'},
+      {month:7,title:'Complete certification',actions:['Finish and obtain certification','Add it to CV and LinkedIn'],resources:['HRDF or SDA program'],milestone:'Certification earned and added to profile'},
+      {month:8,title:'Referrals and wasta',actions:['Ask connections for internal referrals','Request informational interviews at target companies'],resources:['LinkedIn Saudi Arabia'],milestone:'One internal referral obtained'},
+      {month:9,title:'Negotiate and evaluate',actions:['Negotiate any offers using Hemah salary benchmarks','Compare total compensation including allowances'],resources:['Hemah Salary Matrix'],milestone:'Offer in hand or shortlisted at 2+ companies'},
+      {month:10,title:'Accept or keep pushing',actions:['Accept best offer or expand application to new companies','Request feedback from any rejections'],resources:['Bayt.com Saudi Arabia'],milestone:'Decision made'},
+      {month:11,title:'Onboard successfully',actions:['Prepare for first 90 days','Research company culture and key stakeholders'],resources:['Company careers page'],milestone:'First day complete'},
+      {month:12,title:'Establish yourself',actions:['Deliver one visible win in first 90 days','Ask for feedback from your manager at 3 months'],resources:['Saudi Digital Academy'],milestone:'Positive 3-month review secured'},
+    ]);
   }
 }
 
@@ -1286,59 +1388,168 @@ function renderRoadmap(months){
 /* ══════════════════════════════════════
    INTERVIEW PREP
 ══════════════════════════════════════ */
-async function loadInterviewPrep(){
-  const role    = document.getElementById('interview-role')?.value || 'software engineer';
-  const company = document.getElementById('interview-company')?.value || '';
-  const container = document.getElementById('interview-container');
-  if(!container) return;
-  container.innerHTML = '<div class="dots"><div class="dot"></div><div class="dot"></div><div class="dot"></div></div>';
+/* ═══════════════════════════════════════
+   STATEFUL MOCK INTERVIEW SYSTEM
+   One question at a time, real feedback,
+   full report at the end.
+═══════════════════════════════════════ */
+let interviewSessionId = null;
+let interviewTotalQ = 0;
+let interviewCurrentQ = 0;
+
+async function startInterview(){
+  const role    = (document.getElementById('interview-role')?.value || 'software engineer').trim();
+  const company = (document.getElementById('interview-company')?.value || 'Saudi tech company').trim();
+  const btn = document.querySelector('#interview-setup .primary-btn');
+  if(btn){ btn.disabled=true; btn.innerHTML='<div class="dots"><div class="dot"></div><div class="dot"></div><div class="dot"></div></div>'; }
 
   try{
-    const r = await fetch(`${API}/api/interview/prep`, {
+    const r = await fetch(`${API}/api/interview/start`,{
       method:'POST', headers:{'Content-Type':'application/json'},
       body: JSON.stringify({ role, company, prefs: getPrefs() })
     });
+    if(!r.ok) throw new Error(`HTTP ${r.status}`);
+    const d = await r.json();
+
+    interviewSessionId = d.session_id;
+    interviewTotalQ    = d.total_questions;
+    interviewCurrentQ  = 1;
+
+    document.getElementById('interview-setup').classList.add('hidden');
+    document.getElementById('interview-active').classList.remove('hidden');
+    document.getElementById('interview-feedback').classList.add('hidden');
+
+    showInterviewQuestion({
+      question_number: 1,
+      question: d.question,
+      type: d.type,
+      tip: d.tip
+    });
+    toast('Interview started — answer one question at a time', 'ok');
+
+  } catch(e){
+    console.error('Interview start error:', e);
+    toast('Could not start interview — check backend connection', 'err');
+  }
+  if(btn){ btn.disabled=false; btn.innerHTML='<i class="ti ti-player-play"></i> Start mock interview'; }
+}
+
+function showInterviewQuestion(q){
+  interviewCurrentQ = q.question_number;
+  const pct = ((q.question_number-1) / interviewTotalQ) * 100;
+
+  document.getElementById('interview-progress-label').textContent = `Question ${q.question_number} of ${interviewTotalQ}`;
+  document.getElementById('interview-type-label').textContent = (q.type||'').toUpperCase();
+  document.getElementById('interview-progress-fill').style.width = pct + '%';
+  document.getElementById('interview-question-text').textContent = q.question;
+  document.getElementById('interview-answer').value = '';
+
+  const tipEl = document.getElementById('interview-tip');
+  if(q.tip){ tipEl.textContent = q.tip; tipEl.style.display='block'; }
+  else { tipEl.style.display='none'; }
+}
+
+async function submitAnswer(){
+  const answer = (document.getElementById('interview-answer')?.value || '').trim();
+  if(answer.length < 10){ toast('Please write a real answer before submitting', 'err'); return; }
+  if(!interviewSessionId){ toast('No active interview session', 'err'); return; }
+
+  const btn = document.getElementById('interview-submit-btn');
+  btn.disabled=true; btn.innerHTML='<div class="dots"><div class="dot"></div><div class="dot"></div><div class="dot"></div></div>';
+
+  try{
+    const r = await fetch(`${API}/api/interview/answer`,{
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ session_id: interviewSessionId, answer })
+    });
+    if(!r.ok) throw new Error(`HTTP ${r.status}`);
+    const d = await r.json();
+
+    // Show feedback
+    const fb = d.feedback || {};
+    const fbEl = document.getElementById('interview-feedback');
+    document.getElementById('feedback-score-ring').textContent = (fb.score||0) + '%';
+    document.getElementById('feedback-strength').innerHTML = '<i class="ti ti-check" style="margin-right:4px"></i>' + (fb.strengths||'Good answer.');
+    document.getElementById('feedback-improvement').innerHTML = '<i class="ti ti-arrow-up-right" style="margin-right:4px"></i>' + (fb.improvements||'Try to be more specific.');
+    document.getElementById('feedback-saudi').textContent = fb.saudi_context || '';
+    fbEl.classList.remove('hidden');
+
+    if(d.is_complete){
+      // Fetch and show final report
+      document.getElementById('interview-progress-fill').style.width = '100%';
+      document.getElementById('interview-progress-label').textContent = 'Interview complete';
+      setTimeout(()=>loadInterviewResult(), 1200);
+    } else {
+      // Move to next question
+      setTimeout(()=>{
+        document.getElementById('interview-feedback').classList.add('hidden');
+        showInterviewQuestion(d.next_question);
+      }, 2000);
+    }
+  } catch(e){
+    console.error('Submit answer error:', e);
+    toast('Error submitting answer — try again', 'err');
+  }
+  btn.disabled=false; btn.innerHTML='<i class="ti ti-send"></i> Submit answer';
+}
+
+async function loadInterviewResult(){
+  const resultsEl = document.getElementById('interview-results');
+  document.getElementById('interview-active').classList.add('hidden');
+  resultsEl.classList.remove('hidden');
+  resultsEl.innerHTML = '<div class="dots"><div class="dot"></div><div class="dot"></div><div class="dot"></div></div>';
+
+  try{
+    const r = await fetch(`${API}/api/interview/result/${interviewSessionId}`);
     if(!r.ok) throw new Error(r.status);
     const d = await r.json();
-    renderInterviewPrep(d.questions || []);
+    const s = d.summary || {};
+    const readyColor = s.ready_to_apply ? 'var(--green)' : 'var(--amber)';
+
+    resultsEl.innerHTML = `
+      <div class="cv-score-banner" style="margin-bottom:14px">
+        <div class="cv-score-num">${d.average_score}<span style="font-size:20px">/100</span></div>
+        <div class="cv-score-label">${s.overall_verdict || 'Interview complete'}</div>
+        <div style="margin-top:8px;font-size:12px;color:${readyColor}">${s.ready_to_apply ? 'Ready to apply' : 'More practice recommended'}</div>
+      </div>
+      <div class="cv-section">
+        <div class="cv-section-title">Top strength</div>
+        <div class="cv-item good"><i class="ti ti-check"></i>${s.top_strength||'—'}</div>
+      </div>
+      <div class="cv-section">
+        <div class="cv-section-title">Main area to improve</div>
+        <div class="cv-item bad"><i class="ti ti-alert-triangle"></i>${s.top_weakness||'—'}</div>
+      </div>
+      <div class="cv-section">
+        <div class="cv-section-title">Top 3 recommendations</div>
+        ${(s.top_3_recommendations||[]).map(r=>`<div class="cv-item tip"><i class="ti ti-bulb"></i>${r}</div>`).join('')}
+      </div>
+      <div class="cv-section">
+        <div class="cv-section-title">Score by question</div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          ${(d.scores_by_question||[]).map((sc,i)=>`
+            <div style="text-align:center">
+              <div style="width:36px;height:36px;border-radius:50%;border:1.5px solid ${sc>=80?'var(--green)':sc>=60?'var(--accent)':'var(--amber)'};display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;color:${sc>=80?'var(--green)':sc>=60?'var(--accent)':'var(--amber)'}">${sc}</div>
+              <div style="font-size:9px;color:var(--text3);margin-top:2px">Q${i+1}</div>
+            </div>`).join('')}
+        </div>
+      </div>
+      <button class="primary-btn" onclick="resetInterview()" style="margin-top:8px">
+        <i class="ti ti-refresh"></i> Start new interview
+      </button>`;
   } catch(e){
-    // Fallback to direct Claude
-    try{
-      const r2 = await fetch('https://api.anthropic.com/v1/messages',{
-        method:'POST', headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({
-          model:'claude-sonnet-4-6', max_tokens:1000,
-          system:'Generate 5 Saudi job interview questions for the given role. Return ONLY JSON with key "questions" — array of objects with: question, type (behavioral/technical/cultural), tip, sample_answer. No markdown.',
-          messages:[{role:'user',content:`Role: ${role}. Company: ${company||'Saudi tech company'}. Level: ${getPrefs().level||'fresh graduate'}.`}]
-        })
-      });
-      const d2 = await r2.json();
-      renderInterviewPrep(JSON.parse(d2.content[0].text).questions || []);
-    } catch(e2){
-      container.innerHTML = `<div class="card" style="color:var(--text2);font-size:13px;padding:20px;text-align:center">Connect backend or configure Claude API key to generate interview questions.</div>`;
-    }
+    resultsEl.innerHTML = '<div class="card" style="color:var(--text2);padding:20px;text-align:center">Could not load results. Your answers were saved in this session.</div>';
   }
 }
 
-function renderInterviewPrep(questions){
-  const container = document.getElementById('interview-container');
-  if(!questions.length){ container.innerHTML = '<div class="card" style="color:var(--text2);font-size:13px;padding:20px">No questions generated — try again.</div>'; return; }
-
-  const typeColor = {behavioral:'var(--blue)',technical:'var(--accent)',cultural:'var(--amber)'};
-
-  container.innerHTML = questions.map((q,i) => `
-    <div class="card" style="margin-bottom:10px">
-      <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px">
-        <div style="width:22px;height:22px;border-radius:50%;background:var(--accent-dim);border:1px solid var(--accent-border);display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;color:var(--accent);flex-shrink:0">${i+1}</div>
-        <span style="font-size:10px;font-weight:600;text-transform:uppercase;letter-spacing:.6px;color:${typeColor[q.type]||'var(--text3)'}">${q.type||'general'}</span>
-      </div>
-      <div style="font-size:14px;font-weight:600;color:var(--text);margin-bottom:10px">${q.question}</div>
-      <div style="font-size:11px;color:var(--amber);background:rgba(251,191,36,.06);border:1px solid rgba(251,191,36,.15);border-radius:6px;padding:7px 10px;margin-bottom:8px"><strong>Saudi interviewer looks for:</strong> ${q.tip}</div>
-      <details style="cursor:pointer">
-        <summary style="font-size:12px;color:var(--accent);list-style:none;display:flex;align-items:center;gap:5px"><i class="ti ti-eye"></i>Show sample answer</summary>
-        <div style="font-size:12px;color:var(--text2);line-height:1.7;margin-top:8px;padding:8px 10px;background:var(--bg3);border-radius:6px">${q.sample_answer}</div>
-      </details>
-    </div>`).join('');
+function resetInterview(){
+  interviewSessionId = null;
+  interviewTotalQ = 0;
+  interviewCurrentQ = 0;
+  document.getElementById('interview-setup').classList.remove('hidden');
+  document.getElementById('interview-active').classList.add('hidden');
+  document.getElementById('interview-results').classList.add('hidden');
+  document.getElementById('interview-feedback').classList.add('hidden');
 }
 
 /* ══════════════════════════════════════
@@ -1366,17 +1577,11 @@ async function rewriteSection(text, type){
 ══════════════════════════════════════ */
 const _origSwitchTab = window.switchTab;
 window.switchTab = function(tab, btn, mobile){
-  // Add new tab IDs to the hidden list
   ['roadmap','interview'].forEach(t=>{
     const el = document.getElementById('tab-'+t);
     if(el) el.classList.toggle('hidden', t!==tab);
   });
   _origSwitchTab(tab, btn, mobile);
-  // Lazy load
-  if(tab === 'roadmap' && !document.getElementById('roadmap-container')?.dataset.loaded){
-    if(document.getElementById('roadmap-container')) document.getElementById('roadmap-container').dataset.loaded = '1';
-    loadRoadmap();
-  }
 };
 
 /* ══════════════════════════════════════
@@ -1384,6 +1589,9 @@ window.switchTab = function(tab, btn, mobile){
    and their content panels into main-col
 ══════════════════════════════════════ */
 document.addEventListener('DOMContentLoaded', ()=>{
+
+  // Load promotions from API on startup
+  loadPromotions('all');
 
   // Add nav tabs
   const deskTabs = document.querySelector('.desk-tabs');
@@ -1399,7 +1607,7 @@ document.addEventListener('DOMContentLoaded', ()=>{
   if(botNav){
     botNav.insertAdjacentHTML('beforeend',`
       <button class="bot-tab" onclick="switchTab('roadmap',this,true)"><i class="ti ti-map"></i>Roadmap</button>
-      <button class="bot-tab" onclick="switchTab('interview',this,true)"><i class="ti ti-messages"></i>Prep</button>
+      <button class="bot-tab" onclick="switchTab('interview',this,true)"><i class="ti ti-messages"></i>Interview</button>
     `);
   }
 
@@ -1421,18 +1629,71 @@ document.addEventListener('DOMContentLoaded', ()=>{
         <div id="roadmap-container" style="padding:4px 0"></div>
       </div>
 
-      <!-- INTERVIEW PREP TAB -->
+      <!-- INTERVIEW PREP TAB — Stateful one-question-at-a-time -->
       <div id="tab-interview" class="hidden">
         <div class="sec-row">
-          <span class="sec-title">Interview Preparation</span>
-          <span class="sec-sub">Saudi-specific questions and model answers</span>
+          <span class="sec-title">Mock Interview</span>
+          <span class="sec-sub">One question at a time · Real feedback · Saudi market focus</span>
         </div>
-        <div style="display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap">
-          <input class="ai-in" id="interview-role" placeholder="Role e.g. Software Engineer, Product Manager..." style="flex:1;min-width:150px"/>
-          <input class="ai-in" id="interview-company" placeholder="Company e.g. SDAIA, STC, NEOM..." style="flex:1;min-width:150px"/>
-          <button class="ai-go" onclick="loadInterviewPrep()"><i class="ti ti-sparkles"></i><span>Prep me</span></button>
+
+        <!-- Setup screen -->
+        <div id="interview-setup">
+          <div style="display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap">
+            <input class="ai-in" id="interview-role" placeholder="Role e.g. Software Engineer, Product Manager..." style="flex:1;min-width:150px"/>
+            <input class="ai-in" id="interview-company" placeholder="Company e.g. SDAIA, STC, NEOM..." style="flex:1;min-width:150px"/>
+          </div>
+          <button class="primary-btn" onclick="startInterview()" style="margin-top:0">
+            <i class="ti ti-player-play"></i> Start mock interview
+          </button>
+          <div style="margin-top:12px;font-size:12px;color:var(--text3);line-height:1.6">
+            The AI will ask one question at a time, evaluate your answer, give feedback, then move to the next question. At the end you get a full performance report.
+          </div>
         </div>
-        <div id="interview-container"></div>
+
+        <!-- Active interview screen -->
+        <div id="interview-active" class="hidden">
+          <div id="interview-progress-bar" style="margin-bottom:14px">
+            <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--text3);margin-bottom:4px">
+              <span id="interview-progress-label">Question 1 of 6</span>
+              <span id="interview-type-label" style="color:var(--accent)"></span>
+            </div>
+            <div style="height:3px;background:var(--bg4);border-radius:2px;overflow:hidden">
+              <div id="interview-progress-fill" style="height:100%;background:var(--accent);border-radius:2px;transition:width .4s;width:0%"></div>
+            </div>
+          </div>
+
+          <!-- Tip banner -->
+          <div id="interview-tip" style="display:none;background:rgba(251,191,36,.06);border:1px solid rgba(251,191,36,.2);border-radius:var(--r-sm);padding:9px 12px;margin-bottom:12px;font-size:12px;color:var(--amber)"></div>
+
+          <!-- Current question -->
+          <div id="interview-question-card" class="card" style="margin-bottom:12px">
+            <div id="interview-question-text" style="font-size:15px;font-weight:600;color:var(--text);line-height:1.5"></div>
+          </div>
+
+          <!-- Feedback from previous answer -->
+          <div id="interview-feedback" class="hidden" style="margin-bottom:12px">
+            <div class="card" style="border-color:var(--accent-border)">
+              <div class="card-label" style="margin-bottom:8px">Feedback on your last answer</div>
+              <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px">
+                <div id="feedback-score-ring" style="width:44px;height:44px;border-radius:50%;border:2px solid var(--accent);display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;color:var(--accent);flex-shrink:0"></div>
+                <div style="flex:1">
+                  <div id="feedback-strength" style="font-size:12px;color:var(--green);margin-bottom:4px"></div>
+                  <div id="feedback-improvement" style="font-size:12px;color:var(--amber)"></div>
+                </div>
+              </div>
+              <div id="feedback-saudi" style="font-size:11px;color:var(--text3);border-top:1px solid var(--border);padding-top:8px;margin-top:4px"></div>
+            </div>
+          </div>
+
+          <!-- Answer input -->
+          <textarea id="interview-answer" class="cv-textarea" placeholder="Type your answer here..." style="min-height:120px;margin-bottom:10px"></textarea>
+          <button class="primary-btn" id="interview-submit-btn" onclick="submitAnswer()">
+            <i class="ti ti-send"></i> Submit answer
+          </button>
+        </div>
+
+        <!-- Results screen -->
+        <div id="interview-results" class="hidden"></div>
       </div>
     `);
   }
