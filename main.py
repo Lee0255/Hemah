@@ -116,12 +116,35 @@ def extract_tags(text: str) -> list:
 
 def normalize_job(job: dict, source: str) -> dict:
     """
-    Unified job schema. URL points to direct application page where available.
-    Falls back to careers page, never just a homepage.
+    Unified job schema.
+    Priority for URL: direct job posting > redirect URL > careers page.
+    Never links to a bare homepage.
     """
-    raw_url = job.get("link") or job.get("redirect_url") or job.get("url") or ""
-    # Jooble URLs already point to job detail pages — use them directly
-    # For others, use whatever is most specific
+    # Jooble 'link' field is already a direct job posting URL
+    # Adzuna 'redirect_url' is a direct apply link
+    # Reed 'jobUrl' is direct
+    raw_url = (
+        job.get("link") or           # Jooble direct posting
+        job.get("redirect_url") or   # Adzuna direct apply
+        job.get("jobUrl") or         # Reed direct
+        job.get("url") or
+        ""
+    ).strip()
+
+    # Reject bare homepages — must have a path beyond just the domain
+    def is_direct_url(url: str) -> bool:
+        if not url or not url.startswith("http"):
+            return False
+        from urllib.parse import urlparse
+        parsed = urlparse(url)
+        path = parsed.path.rstrip("/")
+        # Reject if path is empty or just /en /ar etc
+        if not path or len(path) < 4:
+            return False
+        return True
+
+    final_url = raw_url if is_direct_url(raw_url) else "#"
+
     return {
         "id":       f"{source[:2]}-{abs(hash(str(job.get('title','') + job.get('company',''))))}",
         "title":    (job.get("title") or "Unknown Role").strip(),
@@ -133,10 +156,11 @@ def normalize_job(job: dict, source: str) -> dict:
         ])),
         "salary":   job.get("salary") or job.get("salary_range") or "Competitive",
         "posted":   _format_date(job.get("updated") or job.get("created")),
-        "url":      raw_url if raw_url.startswith("http") else "#",
+        "url":      final_url,
         "source":   source,
         "snippet":  (job.get("snippet") or job.get("description") or "")[:200].strip(),
         "isNew":    True,
+        "has_direct_url": is_direct_url(raw_url),
     }
 
 # ── GEMINI CALL ───────────────────────────────────────────────
@@ -397,12 +421,74 @@ async def fetch_adzuna(client, query: str) -> list:
         r = await client.get(
             "https://api.adzuna.com/v1/api/jobs/sa/search/1",
             params={"app_id": ADZUNA_APP_ID, "app_key": ADZUNA_APP_KEY,
-                    "results_per_page": 10, "what": query},
+                    "results_per_page": 10, "what": query,
+                    "sort_by": "date"},
             timeout=8.0
         )
         return [normalize_job(j, "Adzuna") for j in r.json().get("results", [])]
     except Exception as e:
         print(f"Adzuna error: {e}")
+        return []
+
+async def fetch_reed(client, query: str) -> list:
+    """Reed.co.uk — free API, good international company coverage in Saudi."""
+    if not REED_API_KEY:
+        return []
+    try:
+        import base64
+        auth = base64.b64encode(f"{REED_API_KEY}:".encode()).decode()
+        r = await client.get(
+            "https://www.reed.co.uk/api/1.0/search",
+            params={
+                "keywords": query,
+                "locationName": "Saudi Arabia",
+                "resultsToTake": 10,
+                "minimumSalary": 0,
+            },
+            headers={"Authorization": f"Basic {auth}"},
+            timeout=8.0
+        )
+        jobs = []
+        for j in r.json().get("results", []):
+            job = normalize_job({
+                "title":       j.get("jobTitle",""),
+                "company":     j.get("employerName",""),
+                "location":    j.get("locationName","Saudi Arabia"),
+                "salary":      f"{j.get('minimumSalary','')}–{j.get('maximumSalary','')} GBP" if j.get("minimumSalary") else "Competitive",
+                "jobUrl":      j.get("jobUrl",""),
+                "description": j.get("jobDescription",""),
+                "created":     j.get("date",""),
+            }, "Reed")
+            jobs.append(job)
+        return jobs
+    except Exception as e:
+        print(f"Reed error: {e}")
+        return []
+
+async def fetch_remotive(client, query: str) -> list:
+    """Remotive — free, no key needed, good for remote Saudi roles."""
+    try:
+        r = await client.get(
+            "https://remotive.com/api/remote-jobs",
+            params={"search": query, "limit": 8},
+            timeout=8.0
+        )
+        jobs = []
+        for j in r.json().get("jobs", []):
+            job = normalize_job({
+                "title":       j.get("title",""),
+                "company":     j.get("company_name",""),
+                "location":    j.get("candidate_required_location","Remote"),
+                "salary":      j.get("salary","Competitive"),
+                "url":         j.get("url",""),
+                "description": j.get("description","")[:200],
+                "created":     j.get("publication_date",""),
+            }, "Remotive")
+            job["type"] = "remote"
+            jobs.append(job)
+        return jobs
+    except Exception as e:
+        print(f"Remotive error: {e}")
         return []
 
 # ─────────────────────────────────────────────────────────────
@@ -439,13 +525,19 @@ async def get_jobs_live(
         results = await asyncio.gather(
             fetch_jooble(client, f"{q} {city or 'Saudi Arabia'}"),
             fetch_adzuna(client, q),
+            fetch_reed(client, f"{q} Saudi Arabia"),
+            fetch_remotive(client, q),
             return_exceptions=True
         )
-    for name, result in zip(["jooble","adzuna"], results):
+    source_names = ["jooble","adzuna","reed","remotive"]
+    for name, result in zip(source_names, results):
         if isinstance(result, list) and result:
-            live_jobs.extend(result); sources[name] = f"{len(result)} jobs"
+            live_jobs.extend(result)
+            sources[name] = f"{len(result)} jobs"
+        elif isinstance(result, Exception):
+            sources[name] = "error"
         else:
-            sources[name] = "no_key" if not (JOOBLE_KEY if name=="jooble" else ADZUNA_APP_ID) else "error"
+            sources[name] = "no_key"
 
     seen, merged = set(), []
     for job in live_jobs + FALLBACK_JOBS:
@@ -486,7 +578,15 @@ Be specific. No emojis. Field: "{prefs.get('field','unknown')}", City: "{prefs.g
     )
 
     async with httpx.AsyncClient() as client:
-        jobs = await fetch_jooble(client, query + " Saudi Arabia")
+        jooble_jobs, reed_jobs, remotive_jobs = await asyncio.gather(
+            fetch_jooble(client, query + " Saudi Arabia"),
+            fetch_reed(client, query + " Saudi Arabia"),
+            fetch_remotive(client, query),
+            return_exceptions=True
+        )
+    jobs = []
+    for r in [jooble_jobs, reed_jobs, remotive_jobs]:
+        if isinstance(r, list): jobs.extend(r)
     if not jobs:
         jobs = FALLBACK_JOBS[:6]
 
