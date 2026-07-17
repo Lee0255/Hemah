@@ -362,6 +362,8 @@ input,textarea,select{font-family:'Inter',sans-serif;color:var(--text)}
     <button class="nav-tab" onclick="switchTab('certs',this)"><i class="ti ti-certificate"></i> Certifications</button>
     <button class="nav-tab" onclick="switchTab('salary',this)"><i class="ti ti-coin"></i> Salaries</button>
     <button class="nav-tab" onclick="switchTab('chat',this)"><i class="ti ti-message-circle"></i> AI Guide</button>
+    <button class="nav-tab" onclick="switchTab('roadmap',this)"><i class="ti ti-map"></i> Roadmap</button>
+    <button class="nav-tab" onclick="switchTab('interview',this)"><i class="ti ti-messages"></i> Interview</button>
   </div>
   <div class="nav-right">
     <button class="anon-badge" id="anon-badge" onclick="openDrawer()">
@@ -379,6 +381,8 @@ input,textarea,select{font-family:'Inter',sans-serif;color:var(--text)}
   <button class="bot-tab" onclick="switchTab('cv',this,true)"><i class="ti ti-file-text"></i>CV</button>
   <button class="bot-tab" onclick="switchTab('salary',this,true)"><i class="ti ti-coin"></i>Salary</button>
   <button class="bot-tab" onclick="switchTab('chat',this,true)"><i class="ti ti-message-circle"></i>Guide</button>
+  <button class="bot-tab" onclick="switchTab('roadmap',this,true)"><i class="ti ti-map"></i>Roadmap</button>
+  <button class="bot-tab" onclick="switchTab('interview',this,true)"><i class="ti ti-messages"></i>Interview</button>
 </nav>
 
 <div class="page-wrap">
@@ -387,10 +391,11 @@ input,textarea,select{font-family:'Inter',sans-serif;color:var(--text)}
   <aside class="sidebar">
     <div class="card">
       <div class="anon-side" id="sidebar-anon">
-        <div class="anon-icon"><i class="ti ti-ghost"></i></div>
-        <div class="anon-title">Browsing anonymously</div>
-        <div class="anon-desc">No account needed. Share your field and city to improve job matches. Nothing is sent to any server.</div>
-        <button class="anon-cta" onclick="openDrawer()">Personalize feed</button>
+        <div class="anon-icon"><i class="ti ti-user-circle"></i></div>
+        <div class="anon-title" id="sidebar-anon-title">Your profile</div>
+        <div class="anon-desc">Saved locally in your browser. No account, no server, no data leak.</div>
+        <button class="anon-cta" onclick="openDrawer()">Edit preferences</button>
+        <button class="anon-cta" onclick="clearPrefs()" style="margin-top:6px;border-color:var(--border);color:var(--text3)">Clear saved data</button>
       </div>
     </div>
     <div class="card">
@@ -499,7 +504,7 @@ input,textarea,select{font-family:'Inter',sans-serif;color:var(--text)}
       <div class="hr-tip"><div class="hr-lbl">Most common mistakes</div><div class="hr-txt">No Arabic translation. Missing nationality or residency status. Achievements not quantified. Western-only format with no HRDF, SDA, or Takamol credentials listed.</div></div>
       <div style="margin-top:14px">
         <div class="card-label" style="margin-bottom:8px">Or paste your CV text</div>
-        <textarea class="cv-textarea" id="cv-text" placeholder="Paste the full content of your CV here..."></textarea>
+        <textarea class="cv-textarea" id="cv-text" placeholder="Paste the full content of your CV here..." oninput="localStorage.setItem('h_cv',this.value)"></textarea>
         <button class="primary-btn" id="cv-btn" onclick="analyzeCV()"><i class="ti ti-sparkles"></i>Analyze with AI</button>
       </div>
       <div id="cv-result" class="hidden" style="margin-top:16px"></div>
@@ -570,6 +575,78 @@ input,textarea,select{font-family:'Inter',sans-serif;color:var(--text)}
       </div>
     </div>
 
+    <!-- ROADMAP TAB -->
+    <div id="tab-roadmap" class="hidden">
+      <div class="sec-row">
+        <span class="sec-title">12-Month Career Roadmap</span>
+        <span class="sec-sub">Personalised to Saudi Arabia</span>
+      </div>
+      <div style="display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap">
+        <input class="ai-in" id="roadmap-goal" placeholder="Your goal e.g. land a job at SDAIA, get promoted to senior engineer..." style="flex:1;min-width:200px"/>
+        <button class="ai-go" onclick="loadRoadmap()"><i class="ti ti-map"></i><span>Generate</span></button>
+      </div>
+      <div id="roadmap-container" style="padding:4px 0"></div>
+    </div>
+
+    <!-- INTERVIEW TAB -->
+    <div id="tab-interview" class="hidden">
+      <div class="sec-row">
+        <span class="sec-title">Mock Interview</span>
+        <span class="sec-sub">One question at a time · Real feedback · Saudi market focus</span>
+      </div>
+
+      <!-- Setup -->
+      <div id="interview-setup">
+        <div style="display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap">
+          <input class="ai-in" id="interview-role" placeholder="Role e.g. Software Engineer, Product Manager..." style="flex:1;min-width:150px"/>
+          <input class="ai-in" id="interview-company" placeholder="Company e.g. SDAIA, STC, NEOM..." style="flex:1;min-width:150px"/>
+        </div>
+        <button class="primary-btn" onclick="startInterview()">
+          <i class="ti ti-player-play"></i> Start mock interview
+        </button>
+        <div style="margin-top:12px;font-size:12px;color:var(--text3);line-height:1.6">
+          The AI asks one question at a time, evaluates your answer, gives feedback, then moves to the next. You get a full performance report at the end.
+        </div>
+      </div>
+
+      <!-- Active interview -->
+      <div id="interview-active" class="hidden">
+        <div style="margin-bottom:14px">
+          <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--text3);margin-bottom:4px">
+            <span id="interview-progress-label">Question 1 of 6</span>
+            <span id="interview-type-label" style="color:var(--accent)"></span>
+          </div>
+          <div style="height:3px;background:var(--bg4);border-radius:2px;overflow:hidden">
+            <div id="interview-progress-fill" style="height:100%;background:var(--accent);border-radius:2px;transition:width .4s;width:0%"></div>
+          </div>
+        </div>
+        <div id="interview-tip" style="display:none;background:rgba(251,191,36,.06);border:1px solid rgba(251,191,36,.2);border-radius:var(--r-sm);padding:9px 12px;margin-bottom:12px;font-size:12px;color:var(--amber)"></div>
+        <div id="interview-question-card" class="card" style="margin-bottom:12px;border-color:var(--accent-border)">
+          <div id="interview-question-text" style="font-size:15px;font-weight:600;color:var(--text);line-height:1.5"></div>
+        </div>
+        <div id="interview-feedback" class="hidden" style="margin-bottom:12px">
+          <div class="card" style="border-color:var(--accent-border)">
+            <div class="card-label" style="margin-bottom:8px">Feedback on your last answer</div>
+            <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px">
+              <div id="feedback-score-ring" style="width:44px;height:44px;border-radius:50%;border:2px solid var(--accent);display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;color:var(--accent);flex-shrink:0"></div>
+              <div style="flex:1">
+                <div id="feedback-strength" style="font-size:12px;color:var(--green);margin-bottom:4px"></div>
+                <div id="feedback-improvement" style="font-size:12px;color:var(--amber)"></div>
+              </div>
+            </div>
+            <div id="feedback-saudi" style="font-size:11px;color:var(--text3);border-top:1px solid var(--border);padding-top:8px"></div>
+          </div>
+        </div>
+        <textarea id="interview-answer" class="cv-textarea" placeholder="Type your answer here..." style="min-height:120px;margin-bottom:10px"></textarea>
+        <button class="primary-btn" id="interview-submit-btn" onclick="submitAnswer()">
+          <i class="ti ti-send"></i> Submit answer
+        </button>
+      </div>
+
+      <!-- Results -->
+      <div id="interview-results" class="hidden"></div>
+    </div>
+
   </main>
 
   <!-- ── RIGHT COL ── -->
@@ -608,6 +685,8 @@ input,textarea,select{font-family:'Inter',sans-serif;color:var(--text)}
     <div class="drawer-title">Personalize your feed</div>
     <div class="drawer-sub">Takes 30 seconds. Improves job matches, cert suggestions, and salary benchmarks.</div>
     <div class="drawer-notice"><i class="ti ti-shield-lock"></i><span>Everything lives only in your browser session. Never sent to a server, never linked to your identity, gone when you close this tab.</span></div>
+    <label class="field-lbl">Your name (optional)</label>
+    <input class="field-in" id="pref-name" placeholder="e.g. Ahmed"/>
     <label class="field-lbl">Field or major</label>
     <input class="field-in" id="pref-field" placeholder="e.g. Computer Science, Finance, Engineering"/>
     <label class="field-lbl">City</label>
@@ -647,22 +726,12 @@ let allJobs = [];
 let jobFilter = 'all';
 let searchQuery = '';
 let chatHistory = [];
-const ALL_TABS = ['jobs','promoted','cv','certs','salary','chat'];
+const ALL_TABS = ['jobs','promoted','cv','certs','salary','chat','roadmap','interview'];
 
 /* ══════════════════════════
    STATIC DATA
 ══════════════════════════ */
-// Promotions loaded from API — see loadPromotions()
-let PROMOS = [];
-const _PROMO_PLACEHOLDER = {sector:'tech',name:'Khalid A.',initials:'خ',avatarBg:'#1a1030',avatarColor:'#9a78c0',from:'Junior Developer',to:'Engineering Lead',company:'STC',timespan:'3 years',when:'6 weeks ago',summary:'Khalid joined STC straight out of KAU with a CS degree. He spent his first year learning the codebase and volunteering for every cross-team project without waiting to be assigned.',steps:['Completed AWS Solutions Architect certification in year one on his own time.','Led the migration of a legacy billing system to microservices — a project no senior wanted to own.','Mentored two junior hires while still an individual contributor, making him visible to leadership.','Presented a documented promotion case with metrics directly to his director after 18 months.'],tags:['AWS Certified','Microservices','STC','KAU Graduate']},
-  {sector:'finance',name:'Sara M.',initials:'س',avatarBg:'#0f1a20',avatarColor:'#3a9a8a',from:'Financial Analyst',to:'Senior Manager, Corporate Finance',company:'Al Rajhi Bank',timespan:'4 years',when:'2 months ago',summary:'Sara used the HRDF-sponsored CFA prep program and passed all three levels while working full-time. She became the only analyst who could present to C-level without needing translation between finance and strategy.',steps:['Enrolled in HRDF-funded CFA preparation and passed all three levels consecutively.','Volunteered to own the quarterly board presentation deck after a colleague left and kept it permanently.','Built a financial modeling tool in Excel that the team still uses, creating lasting internal visibility.','Asked for stretch assignments in Islamic finance structuring, a high-demand Vision 2030 area.'],tags:['CFA','HRDF Funded','Al Rajhi','Islamic Finance']},
-  {sector:'gov',name:'Faisal R.',initials:'ف',avatarBg:'#1a1000',avatarColor:'#d4901a',from:'Data Coordinator',to:'Director of Digital Transformation',company:'Ministry of Health',timespan:'5 years',when:'3 months ago',summary:'Faisal moved into government after five years in private sector. He positioned himself as the person who understood both technical and bureaucratic sides — rare in government departments.',steps:['Got certified in PMP and TOGAF in year one — credentials that carry weight in government procurement.','Proposed and owned the department\'s first paperless initiative, reducing processing time by 60%.','Built relationships with SDAIA early, gaining visibility into national programs before announcements.','Presented a three-year digital roadmap aligned to Vision 2030 targets — the document that triggered his promotion.'],tags:['PMP','TOGAF','SDAIA','Vision 2030']},
-  {sector:'energy',name:'Nora H.',initials:'ن',avatarBg:'#0a1a10',avatarColor:'#4ade80',from:'Process Engineer',to:'Operations Manager',company:'SABIC',timespan:'6 years',when:'5 weeks ago',summary:'Nora was passed over once and used that experience to build a deliberate plan — including external visibility that made internal promotion easier for leadership to approve.',steps:['Requested detailed written feedback after being passed over and built a 12-month plan from it.','Completed a part-time executive program at KFUPM, expanding her professional network significantly.','Published two internal technical papers on plant efficiency cited in a SABIC global report.','Took a six-month secondment to a sister plant in Riyadh — the rotation that triggered the promotion.'],tags:['KFUPM','SABIC','Chemical Engineering','Operations']},
-  {sector:'tech',name:'Omar S.',initials:'ع',avatarBg:'#100a1a',avatarColor:'#734F96',from:'Product Analyst',to:'Senior Product Manager',company:'Noon',timespan:'2.5 years',when:'1 month ago',summary:'Omar moved from analytics into product by making himself indispensable to the PM team before the title changed. Six months of doing PM work without the PM title — a calculated move.',steps:['Started attending every product review meeting as an observer, then contributing without being asked.','Got Google Project Management Certificate and Meta PM cert in the same quarter.','Shipped a seller feature that increased GMV by 12% — the metric that made the promotion case.','Sent weekly written updates to his director even when not required — 18 months of consistent visibility.'],tags:['Google PM Cert','Noon','E-commerce','Analytics to PM']},
-  {sector:'finance',name:'Abdullah K.',initials:'ع',avatarBg:'#0a0f1a',avatarColor:'#5a7fbf',from:'Risk Analyst',to:'Head of Credit Risk',company:'Saudi National Bank',timespan:'4.5 years',when:'7 weeks ago',summary:'Abdullah focused on AI applied to credit risk while peers stayed in Excel. He became the only person who could talk to both the data science department and the credit committee.',steps:['Self-taught Python and completed IBM Data Science Professional Certificate over 8 months.','Rebuilt a manual credit scoring model in Python, cutting review time by 40% — adopted bank-wide.','Presented at an internal risk conference, gaining direct visibility with the CRO.','Documented his impact so thoroughly that when a gap opened, the promotion case wrote itself.'],tags:['Python','IBM Data Science','SNB','Credit Risk']},
-  {sector:'gov',name:'Reem T.',initials:'ر',avatarBg:'#1a0a10',avatarColor:'#f87171',from:'Communications Specialist',to:'Head of Strategic Communications',company:'Saudi Tourism Authority',timespan:'3.5 years',when:'10 weeks ago',summary:'Reem identified that STA had strong content production but weak strategic messaging. She positioned herself as the person who could fix that gap.',steps:['Completed an executive communication program at IE Business School remotely while working full-time.','Rewrote the department\'s stakeholder communication framework in her first six months — unsolicited but adopted.','Managed communications for the AlUla Heritage launch, which received international press coverage.','Built direct journalist relationships in travel, giving her team measurable reach that was easy to report upward.'],tags:['STA','Vision 2030','Tourism','AlUla']},
-  {sector:'energy',name:'Tariq M.',initials:'ط',avatarBg:'#0a1510',avatarColor:'#fbbf24',from:'Mechanical Engineer',to:'Project Director, Renewable Energy',company:'ACWA Power',timespan:'7 years',when:'4 months ago',summary:'Tariq pivoted from conventional to renewable energy when most peers doubled down on oil and gas. The bet paid off as Saudi accelerated renewable targets.',steps:['Got PMP certified and applied immediately for the NEOM Green Hydrogen Project rotation.','Completed a concentrated solar power program in Spain on a company scholarship he applied for twice.','Delivered the Sudair Solar project one month ahead of schedule — the milestone that made him impossible to overlook.','Wrote an internal white paper on battery storage economics in Saudi Arabia shared at board level.'],tags:['PMP','ACWA Power','Renewable Energy','Solar']},
-];
+let PROMOS = []; // loaded from /api/promotions
 
 const CERTS = [
   {name:'AWS Cloud Practitioner',provider:'Amazon Web Services',icon:'ti-cloud',iconColor:'#d4901a',tag:'cloud',free:true,cost:'Free via Saudi Digital Academy',link:'https://aws.amazon.com/certification/'},
@@ -709,9 +778,11 @@ function dots(){ return '<div class="dots"><div class="dot"></div><div class="do
 
 function getPrefs(){
   return {
-    field: sessionStorage.getItem('h_field') || '',
-    city:  sessionStorage.getItem('h_city')  || '',
-    level: sessionStorage.getItem('h_level') || ''
+    field: localStorage.getItem('h_field') || '',
+    city:  localStorage.getItem('h_city')  || '',
+    level: localStorage.getItem('h_level') || '',
+    name:  localStorage.getItem('h_name')  || '',
+    cv:    localStorage.getItem('h_cv')    || '',
   };
 }
 
@@ -859,14 +930,18 @@ function renderJobs(){
   }
 
   document.getElementById('jobs-list').innerHTML = list.map(j=>`
-    <div class="job-card" onclick="window.open('${j.url||'#'}','_blank')">
+    <div class="job-card" onclick="${j.url && j.url!=='#' ? 'window.open(\''+j.url+'\',\'_blank\')' : ''}">
       ${j.isNew?'<div class="new-dot">NEW</div>':''}
       <div class="job-head">
         <div class="co-logo">${initials(j.company)}</div>
         <div style="flex:1;min-width:0">
           <div class="jt">${j.title}</div>
           <div class="jc">${j.company} · ${j.location}</div>
-          <div class="src-badge"><i class="ti ti-circle-filled" style="font-size:6px"></i>${j.source||'Hemah'}</div>
+          <div class="src-badge">
+            <i class="ti ti-circle-filled" style="font-size:6px;color:${j.has_direct_url?'var(--green)':`var(--text3)`}"></i>
+            ${j.source||'Hemah'}
+            ${j.has_direct_url ? '' : ' · no direct link'}
+          </div>
         </div>
         <div class="jp">${j.posted}</div>
       </div>
@@ -882,7 +957,10 @@ function renderJobs(){
           <div class="match-ring">${calcMatch(j)}%</div>
           <span class="match-txt">${calcMatch(j)>=85?'Strong match':'Good match'}</span>
         </div>
-        <button class="apply-btn" onclick="event.stopPropagation();window.open('${j.url||'#'}','_blank')">Apply <i class="ti ti-arrow-right" style="font-size:11px"></i></button>
+        ${j.url && j.url !== '#'
+          ? `<button class="apply-btn" onclick="event.stopPropagation();window.open('${j.url}','_blank')">Apply now <i class="ti ti-arrow-right" style="font-size:11px"></i></button>`
+          : `<button class="apply-btn" style="opacity:.5;cursor:not-allowed" title="Direct link unavailable">No direct link</button>`
+        }
       </div>
     </div>`).join('');
 }
@@ -1237,20 +1315,45 @@ function savePrefs(){
   const f=document.getElementById('pref-field').value.trim();
   const c=document.getElementById('pref-city').value;
   const l=document.getElementById('pref-level').value;
-  if(f) sessionStorage.setItem('h_field',f);
-  if(c) sessionStorage.setItem('h_city',c);
-  if(l) sessionStorage.setItem('h_level',l);
+  const n=document.getElementById('pref-name')?.value.trim()||'';
+  // localStorage persists across sessions — user never has to re-enter
+  if(f) localStorage.setItem('h_field',f);
+  if(c) localStorage.setItem('h_city',c);
+  if(l) localStorage.setItem('h_level',l);
+  if(n) localStorage.setItem('h_name',n);
+  // Also save last CV text if present
+  const cv = document.getElementById('cv-text')?.value.trim();
+  if(cv && cv.length > 50) localStorage.setItem('h_cv', cv);
   closeDrawer(); applyPrefs();
-  toast('Feed personalized','ok');
+  toast('Preferences saved — they will be remembered next time you visit','ok');
   loadJobs(`${f||'tech'} jobs ${c||'Saudi Arabia'}`);
 }
 function applyPrefs(){
   const p=getPrefs();
+  // Restore saved CV text
+  const savedCV = localStorage.getItem('h_cv');
+  const cvEl = document.getElementById('cv-text');
+  if(savedCV && cvEl && !cvEl.value) cvEl.value = savedCV;
+  // Restore drawer field values
+  const fieldEl = document.getElementById('pref-field');
+  const cityEl  = document.getElementById('pref-city');
+  const levelEl = document.getElementById('pref-level');
+  const nameEl  = document.getElementById('pref-name');
+  if(fieldEl && p.field) fieldEl.value = p.field;
+  if(cityEl  && p.city)  cityEl.value  = p.city;
+  if(levelEl && p.level) levelEl.value = p.level;
+  if(nameEl  && p.name)  nameEl.value  = p.name;
+  // Update badge
   if(p.field||p.city){
     const badge=document.getElementById('anon-badge');
     const label=document.getElementById('anon-label');
     if(badge) badge.classList.add('pers');
-    if(label) label.textContent=(p.field||'')+(p.city?' · '+p.city:'');
+    if(label) label.textContent=(p.name||p.field||'')+(p.city?' · '+p.city:'');
+  }
+  // Update sidebar
+  const sideTitle = document.getElementById('sidebar-anon-title');
+  if(sideTitle && (p.name||p.field)){
+    sideTitle.textContent = p.name ? `مرحباً, ${p.name}` : (p.field||'Your profile');
   }
 }
 
@@ -1261,6 +1364,18 @@ function applyPrefs(){
 ══════════════════════════ */
 function openDrawer(){ document.getElementById('drawer').classList.add('open'); }
 function closeDrawer(){ document.getElementById('drawer').classList.remove('open'); }
+function clearPrefs(){
+  ['h_field','h_city','h_level','h_name','h_cv'].forEach(k=>localStorage.removeItem(k));
+  const badge=document.getElementById('anon-badge');
+  const label=document.getElementById('anon-label');
+  if(badge) badge.classList.remove('pers');
+  if(label) label.textContent='Anonymous';
+  const sideTitle=document.getElementById('sidebar-anon-title');
+  if(sideTitle) sideTitle.textContent='Your profile';
+  const cvEl=document.getElementById('cv-text');
+  if(cvEl) cvEl.value='';
+  toast('Saved data cleared','ok');
+}
 
 /* ══════════════════════════
    INIT
@@ -1290,12 +1405,12 @@ fetch(`${API}/api/health`).then(r=>r.json()).then(d=>{
 <script>
 /* ══════════════════════════════════════
    SAVED JOBS
-   Anonymous token stored in sessionStorage.
-   Server keeps the list while session is open.
+   Anonymous token stored in localStorage — persists across sessions.
+   Server keeps saved jobs per token.
 ══════════════════════════════════════ */
 function getToken(){
-  let t = sessionStorage.getItem('h_token');
-  if(!t){ t = 'anon_' + Math.random().toString(36).slice(2) + Date.now(); sessionStorage.setItem('h_token',t); }
+  let t = localStorage.getItem('h_token');
+  if(!t){ t = 'anon_' + Math.random().toString(36).slice(2) + Date.now(); localStorage.setItem('h_token',t); }
   return t;
 }
 
@@ -1571,131 +1686,13 @@ async function rewriteSection(text, type){
   }
 }
 
-/* ══════════════════════════════════════
-   EXTEND switchTab to handle new tabs
-  (roadmap + interview)
-══════════════════════════════════════ */
-const _origSwitchTab = window.switchTab;
-window.switchTab = function(tab, btn, mobile){
-  ['roadmap','interview'].forEach(t=>{
-    const el = document.getElementById('tab-'+t);
-    if(el) el.classList.toggle('hidden', t!==tab);
-  });
-  _origSwitchTab(tab, btn, mobile);
-};
+/* switchTab handles all tabs including roadmap + interview */
 
 /* ══════════════════════════════════════
    INJECT ROADMAP + INTERVIEW TABS INTO NAV
    and their content panels into main-col
 ══════════════════════════════════════ */
-document.addEventListener('DOMContentLoaded', ()=>{
+// Load promotions on startup
+loadPromotions('all');
 
-  // Load promotions from API on startup
-  loadPromotions('all');
-
-  // Add nav tabs
-  const deskTabs = document.querySelector('.desk-tabs');
-  if(deskTabs){
-    deskTabs.insertAdjacentHTML('beforeend',`
-      <button class="nav-tab" onclick="switchTab('roadmap',this)"><i class="ti ti-map"></i> Roadmap</button>
-      <button class="nav-tab" onclick="switchTab('interview',this)"><i class="ti ti-messages"></i> Interview</button>
-    `);
-  }
-
-  // Add mobile bottom nav tabs
-  const botNav = document.querySelector('.bot-nav');
-  if(botNav){
-    botNav.insertAdjacentHTML('beforeend',`
-      <button class="bot-tab" onclick="switchTab('roadmap',this,true)"><i class="ti ti-map"></i>Roadmap</button>
-      <button class="bot-tab" onclick="switchTab('interview',this,true)"><i class="ti ti-messages"></i>Interview</button>
-    `);
-  }
-
-  // Add content panels
-  const mainCol = document.querySelector('.main-col');
-  if(mainCol){
-    mainCol.insertAdjacentHTML('beforeend', `
-
-      <!-- ROADMAP TAB -->
-      <div id="tab-roadmap" class="hidden">
-        <div class="sec-row">
-          <span class="sec-title">12-Month Career Roadmap</span>
-          <span class="sec-sub">Personalised to Saudi Arabia</span>
-        </div>
-        <div style="display:flex;gap:8px;margin-bottom:14px">
-          <input class="ai-in" id="roadmap-goal" placeholder="Your goal e.g. land a job at SDAIA, get promoted to senior engineer..." style="flex:1"/>
-          <button class="ai-go" onclick="loadRoadmap()"><i class="ti ti-map"></i><span>Generate</span></button>
-        </div>
-        <div id="roadmap-container" style="padding:4px 0"></div>
-      </div>
-
-      <!-- INTERVIEW PREP TAB — Stateful one-question-at-a-time -->
-      <div id="tab-interview" class="hidden">
-        <div class="sec-row">
-          <span class="sec-title">Mock Interview</span>
-          <span class="sec-sub">One question at a time · Real feedback · Saudi market focus</span>
-        </div>
-
-        <!-- Setup screen -->
-        <div id="interview-setup">
-          <div style="display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap">
-            <input class="ai-in" id="interview-role" placeholder="Role e.g. Software Engineer, Product Manager..." style="flex:1;min-width:150px"/>
-            <input class="ai-in" id="interview-company" placeholder="Company e.g. SDAIA, STC, NEOM..." style="flex:1;min-width:150px"/>
-          </div>
-          <button class="primary-btn" onclick="startInterview()" style="margin-top:0">
-            <i class="ti ti-player-play"></i> Start mock interview
-          </button>
-          <div style="margin-top:12px;font-size:12px;color:var(--text3);line-height:1.6">
-            The AI will ask one question at a time, evaluate your answer, give feedback, then move to the next question. At the end you get a full performance report.
-          </div>
-        </div>
-
-        <!-- Active interview screen -->
-        <div id="interview-active" class="hidden">
-          <div id="interview-progress-bar" style="margin-bottom:14px">
-            <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--text3);margin-bottom:4px">
-              <span id="interview-progress-label">Question 1 of 6</span>
-              <span id="interview-type-label" style="color:var(--accent)"></span>
-            </div>
-            <div style="height:3px;background:var(--bg4);border-radius:2px;overflow:hidden">
-              <div id="interview-progress-fill" style="height:100%;background:var(--accent);border-radius:2px;transition:width .4s;width:0%"></div>
-            </div>
-          </div>
-
-          <!-- Tip banner -->
-          <div id="interview-tip" style="display:none;background:rgba(251,191,36,.06);border:1px solid rgba(251,191,36,.2);border-radius:var(--r-sm);padding:9px 12px;margin-bottom:12px;font-size:12px;color:var(--amber)"></div>
-
-          <!-- Current question -->
-          <div id="interview-question-card" class="card" style="margin-bottom:12px">
-            <div id="interview-question-text" style="font-size:15px;font-weight:600;color:var(--text);line-height:1.5"></div>
-          </div>
-
-          <!-- Feedback from previous answer -->
-          <div id="interview-feedback" class="hidden" style="margin-bottom:12px">
-            <div class="card" style="border-color:var(--accent-border)">
-              <div class="card-label" style="margin-bottom:8px">Feedback on your last answer</div>
-              <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px">
-                <div id="feedback-score-ring" style="width:44px;height:44px;border-radius:50%;border:2px solid var(--accent);display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;color:var(--accent);flex-shrink:0"></div>
-                <div style="flex:1">
-                  <div id="feedback-strength" style="font-size:12px;color:var(--green);margin-bottom:4px"></div>
-                  <div id="feedback-improvement" style="font-size:12px;color:var(--amber)"></div>
-                </div>
-              </div>
-              <div id="feedback-saudi" style="font-size:11px;color:var(--text3);border-top:1px solid var(--border);padding-top:8px;margin-top:4px"></div>
-            </div>
-          </div>
-
-          <!-- Answer input -->
-          <textarea id="interview-answer" class="cv-textarea" placeholder="Type your answer here..." style="min-height:120px;margin-bottom:10px"></textarea>
-          <button class="primary-btn" id="interview-submit-btn" onclick="submitAnswer()">
-            <i class="ti ti-send"></i> Submit answer
-          </button>
-        </div>
-
-        <!-- Results screen -->
-        <div id="interview-results" class="hidden"></div>
-      </div>
-    `);
-  }
-});
 </script>
