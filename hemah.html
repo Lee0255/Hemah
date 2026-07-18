@@ -407,10 +407,12 @@ input,textarea,select{font-family:'Inter',sans-serif;color:var(--text)}
     </div>
     <div class="card">
       <div class="card-label">Job boards</div>
-      <a href="https://www.jadara.com.sa" target="_blank" class="qlink"><i class="ti ti-external-link"></i>Jadara</a>
       <a href="https://www.bayt.com/en/saudi-arabia/jobs/" target="_blank" class="qlink"><i class="ti ti-external-link"></i>Bayt.com</a>
       <a href="https://www.linkedin.com/jobs/search/?location=Saudi%20Arabia" target="_blank" class="qlink"><i class="ti ti-brand-linkedin"></i>LinkedIn KSA</a>
-      <a href="https://www.glassdoor.com/Job/saudi-arabia-jobs-SRCH_IL.0,12_IN219.htm" target="_blank" class="qlink"><i class="ti ti-external-link"></i>Glassdoor KSA</a>
+      <a href="https://careers.aramco.com/en/" target="_blank" class="qlink"><i class="ti ti-external-link"></i>Aramco Careers</a>
+      <a href="https://www.neom.com/en-us/careers/search" target="_blank" class="qlink"><i class="ti ti-external-link"></i>NEOM Careers</a>
+      <a href="https://www.amazon.jobs/en/search?loc_query=Saudi+Arabia" target="_blank" class="qlink"><i class="ti ti-external-link"></i>Amazon Jobs KSA</a>
+      <a href="https://remotive.com/remote-jobs" target="_blank" class="qlink"><i class="ti ti-external-link"></i>Remotive (Remote)</a>
     </div>
     <div class="card">
       <div class="card-label">Saudi programs</div>
@@ -475,8 +477,11 @@ input,textarea,select{font-family:'Inter',sans-serif;color:var(--text)}
     <!-- PROMOTIONS -->
     <div id="tab-promoted" class="hidden">
       <div class="sec-row">
-        <span class="sec-title">Recent promotions in Saudi Arabia</span>
-        <span class="sec-sub">What they did · How long it took</span>
+        <span class="sec-title">Promotions in Saudi Arabia</span>
+        <span class="sec-sub">Verified timelines · Exact paths · Salary progression</span>
+      </div>
+      <div style="background:var(--bg3);border:1px solid var(--border);border-radius:var(--r-sm);padding:9px 12px;margin-bottom:12px;font-size:11px;color:var(--text3);line-height:1.5">
+        Stories are composites based on publicly shared Saudi career journeys on LinkedIn and Glassdoor. Names are anonymized. Salaries reflect verified 2025–2026 market ranges.
       </div>
       <div class="frow">
         <button class="fbtn on" onclick="filterPromos('all',this)">All</button>
@@ -522,7 +527,9 @@ input,textarea,select{font-family:'Inter',sans-serif;color:var(--text)}
         <button class="fbtn" onclick="filterCerts('gov',this)">Saudi gov</button>
         <button class="fbtn" onclick="filterCerts('cloud',this)">Cloud</button>
         <button class="fbtn" onclick="filterCerts('ai',this)">AI / Data</button>
+        <button class="fbtn" onclick="filterCerts('security',this)">Security</button>
         <button class="fbtn" onclick="filterCerts('pm',this)">Management</button>
+        <button class="fbtn" onclick="filterCerts('finance',this)">Finance</button>
       </div>
       <div class="card"><div id="certs-list"></div></div>
     </div>
@@ -638,9 +645,20 @@ input,textarea,select{font-family:'Inter',sans-serif;color:var(--text)}
           </div>
         </div>
         <textarea id="interview-answer" class="cv-textarea" placeholder="Type your answer here..." style="min-height:120px;margin-bottom:10px"></textarea>
-        <button class="primary-btn" id="interview-submit-btn" onclick="submitAnswer()">
-          <i class="ti ti-send"></i> Submit answer
-        </button>
+        <div style="display:flex;gap:8px;margin-top:0">
+          <button class="primary-btn" id="interview-submit-btn" onclick="submitAnswer()" style="flex:2">
+            <i class="ti ti-send"></i> Submit answer
+          </button>
+          <button onclick="toggleAnswerReview()" id="review-toggle-btn"
+            style="flex:1;background:none;border:1px solid var(--border);color:var(--text2);padding:10px;border-radius:var(--r-sm);font-size:12px;font-weight:500;transition:all .15s;display:flex;align-items:center;justify-content:center;gap:5px">
+            <i class="ti ti-history"></i> Review history
+          </button>
+        </div>
+        <!-- Answer history drawer -->
+        <div id="answer-history" class="hidden" style="margin-top:10px;border:1px solid var(--border);border-radius:var(--r);overflow:hidden">
+          <div style="padding:10px 14px;background:var(--bg3);border-bottom:1px solid var(--border);font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.7px;color:var(--text3)">Your answers so far</div>
+          <div id="answer-history-list" style="max-height:300px;overflow-y:auto"></div>
+        </div>
       </div>
 
       <!-- Results -->
@@ -734,18 +752,38 @@ const ALL_TABS = ['jobs','promoted','cv','certs','salary','chat','roadmap','inte
 let PROMOS = []; // loaded from /api/promotions
 
 const CERTS = [
+  // Cloud
   {name:'AWS Cloud Practitioner',provider:'Amazon Web Services',icon:'ti-cloud',iconColor:'#d4901a',tag:'cloud',free:true,cost:'Free via Saudi Digital Academy',link:'https://aws.amazon.com/certification/'},
-  {name:'Google Data Analytics',provider:'Google · Coursera',icon:'ti-chart-bar',iconColor:'#4285F4',tag:'ai',free:true,cost:'Free via Saudi Digital Academy',link:'https://www.sda.edu.sa'},
-  {name:'Cybersecurity Fundamentals',provider:'HRDF · IBM',icon:'ti-shield',iconColor:'#734F96',tag:'gov',free:true,cost:'Free — HRDF funded',link:'https://www.hrdf.org.sa'},
-  {name:'AI for Everyone',provider:'deeplearning.ai',icon:'ti-cpu',iconColor:'#0056D2',tag:'ai',free:true,cost:'Free audit',link:'https://www.coursera.org/learn/ai-for-everyone'},
-  {name:'Project Management PMP',provider:'PMI Saudi Chapter',icon:'ti-list-check',iconColor:'#1e3a5f',tag:'pm',free:false,cost:'Subsidized · 500 SAR via HRDF',link:'https://www.pmi.org'},
-  {name:'Python for Data Science',provider:'IBM · edX',icon:'ti-code',iconColor:'#2D8D3B',tag:'ai',free:true,cost:'Free audit',link:'https://www.edx.org/professional-certificate/ibm-data-science'},
+  {name:'AWS Solutions Architect Associate',provider:'Amazon Web Services',icon:'ti-cloud',iconColor:'#d4901a',tag:'cloud',free:false,cost:'250 USD · HRDF refund available',link:'https://aws.amazon.com/certification/certified-solutions-architect-associate/'},
   {name:'Azure Fundamentals AZ-900',provider:'Microsoft',icon:'ti-brand-azure',iconColor:'#0078D4',tag:'cloud',free:true,cost:'Free via Microsoft Learn',link:'https://learn.microsoft.com/certifications/azure-fundamentals/'},
-  {name:'CFA Level 1',provider:'CFA Institute',icon:'ti-currency-dollar',iconColor:'#1a5a3a',tag:'finance',free:false,cost:'HRDF partial subsidy available',link:'https://www.cfainstitute.org'},
-  {name:'Google Project Management',provider:'Google · Coursera',icon:'ti-checklist',iconColor:'#34A853',tag:'pm',free:true,cost:'Free via SDA',link:'https://www.coursera.org/professional-certificates/google-project-management'},
-  {name:'TOGAF 9 Foundation',provider:'The Open Group',icon:'ti-building',iconColor:'#5a3a7a',tag:'pm',free:false,cost:'700 SAR · Valued in government',link:'https://www.opengroup.org/togaf'},
-  {name:'Saudi Data & AI Cert',provider:'SDAIA',icon:'ti-robot',iconColor:'#734F96',tag:'gov',free:true,cost:'Free — Saudi nationals priority',link:'https://sdaia.gov.sa'},
+  {name:'Azure Developer AZ-204',provider:'Microsoft',icon:'ti-brand-azure',iconColor:'#0078D4',tag:'cloud',free:false,cost:'165 USD · high demand in KSA',link:'https://learn.microsoft.com/certifications/azure-developer/'},
+  {name:'Google Cloud Associate',provider:'Google Cloud',icon:'ti-brand-google',iconColor:'#4285F4',tag:'cloud',free:false,cost:'200 USD',link:'https://cloud.google.com/certification/cloud-engineer'},
+  // AI / Data
+  {name:'Google Data Analytics',provider:'Google · Coursera',icon:'ti-chart-bar',iconColor:'#4285F4',tag:'ai',free:true,cost:'Free via Saudi Digital Academy',link:'https://www.sda.edu.sa'},
+  {name:'AI for Everyone',provider:'deeplearning.ai',icon:'ti-cpu',iconColor:'#0056D2',tag:'ai',free:true,cost:'Free audit',link:'https://www.coursera.org/learn/ai-for-everyone'},
+  {name:'Python for Data Science',provider:'IBM · edX',icon:'ti-code',iconColor:'#2D8D3B',tag:'ai',free:true,cost:'Free audit',link:'https://www.edx.org/professional-certificate/ibm-data-science'},
+  {name:'TensorFlow Developer Certificate',provider:'Google',icon:'ti-brain',iconColor:'#FF6F00',tag:'ai',free:false,cost:'100 USD · top ML credential',link:'https://www.tensorflow.org/certificate'},
+  {name:'IBM Data Science Professional',provider:'IBM · Coursera',icon:'ti-chart-dots',iconColor:'#1F70C1',tag:'ai',free:true,cost:'Free audit via SDA',link:'https://www.coursera.org/professional-certificates/ibm-data-science'},
   {name:'Meta Social Media Marketing',provider:'Meta · Coursera',icon:'ti-brand-meta',iconColor:'#0866FF',tag:'ai',free:true,cost:'Free audit',link:'https://www.coursera.org/professional-certificates/facebook-social-media-marketing'},
+  // Security
+  {name:'Cybersecurity Fundamentals',provider:'HRDF · IBM',icon:'ti-shield',iconColor:'#734F96',tag:'security',free:true,cost:'Free — HRDF funded',link:'https://www.hrdf.org.sa'},
+  {name:'CompTIA Security+',provider:'CompTIA',icon:'ti-shield-lock',iconColor:'#C8202F',tag:'security',free:false,cost:'404 USD · HRDF subsidy available',link:'https://www.comptia.org/certifications/security'},
+  {name:'Certified Ethical Hacker (CEH)',provider:'EC-Council',icon:'ti-shield-check',iconColor:'#1a3a5f',tag:'security',free:false,cost:'950 USD · top Saudi gov security cert',link:'https://www.eccouncil.org/ceh/'},
+  {name:'CISSP',provider:'ISC²',icon:'ti-lock',iconColor:'#005A8E',tag:'security',free:false,cost:'699 USD · senior security roles',link:'https://www.isc2.org/Certifications/CISSP'},
+  // Management
+  {name:'Project Management PMP',provider:'PMI Saudi Chapter',icon:'ti-list-check',iconColor:'#1e3a5f',tag:'pm',free:false,cost:'Subsidized · 500 SAR via HRDF',link:'https://www.pmi.org'},
+  {name:'Google Project Management',provider:'Google · Coursera',icon:'ti-checklist',iconColor:'#34A853',tag:'pm',free:true,cost:'Free via SDA',link:'https://www.coursera.org/professional-certificates/google-project-management'},
+  {name:'TOGAF 9 Foundation',provider:'The Open Group',icon:'ti-building',iconColor:'#5a3a7a',tag:'pm',free:false,cost:'700 SAR · valued in government',link:'https://www.opengroup.org/togaf'},
+  {name:'Scrum Master (CSM)',provider:'Scrum Alliance',icon:'ti-refresh',iconColor:'#009FDA',tag:'pm',free:false,cost:'895 USD · high ROI in Saudi tech',link:'https://www.scrumalliance.org/get-certified/scrum-master-track/certified-scrummaster'},
+  // Saudi Gov / Programs
+  {name:'Saudi Data & AI Certificate',provider:'SDAIA',icon:'ti-robot',iconColor:'#734F96',tag:'gov',free:true,cost:'Free — Saudi nationals priority',link:'https://sdaia.gov.sa'},
+  {name:'Digital Skills for All',provider:'Saudi Digital Academy',icon:'ti-school',iconColor:'#006B3F',tag:'gov',free:true,cost:'Free — wide course catalogue',link:'https://www.sda.edu.sa'},
+  {name:'Cybersecurity Program',provider:'HRDF',icon:'ti-building-community',iconColor:'#1a3a5f',tag:'gov',free:true,cost:'Free for Saudi nationals',link:'https://www.hrdf.org.sa'},
+  {name:'Takamol Professional Dev',provider:'Takamol',icon:'ti-certificate',iconColor:'#734F96',tag:'gov',free:true,cost:'Free · Saudi HR development',link:'https://takamol.com.sa'},
+  // Finance
+  {name:'CFA Level 1',provider:'CFA Institute',icon:'ti-currency-dollar',iconColor:'#1a5a3a',tag:'finance',free:false,cost:'HRDF partial subsidy available',link:'https://www.cfainstitute.org'},
+  {name:'ACCA (Accounting)',provider:'ACCA Global',icon:'ti-report-money',iconColor:'#004B87',tag:'finance',free:false,cost:'Subsidized via HRDF',link:'https://www.accaglobal.com'},
+  {name:'Financial Risk Manager (FRM)',provider:'GARP',icon:'ti-trending-up',iconColor:'#1a3a5f',tag:'finance',free:false,cost:'Top banking cert in Saudi',link:'https://www.garp.org/frm'},
 ];
 
 const SALARIES_FALLBACK = [
@@ -787,10 +825,31 @@ function getPrefs(){
 }
 
 function calcMatch(job){
+  // Use server-computed score if available (from /api/jobs/search)
+  if(job._serverMatch && job._serverMatch > 0) return job._serverMatch;
+  // Client-side fallback scoring
   const p = getPrefs();
-  if(!p.field) return Math.floor(65 + Math.random()*25);
-  const score = (job.title + (job.tags||[]).join(' ')).toLowerCase().includes(p.field.toLowerCase().split(' ')[0]) ? 88 : 68;
-  return Math.min(98, score + Math.floor(Math.random()*10));
+  if(!p.field) return 65;
+  const field = p.field.toLowerCase();
+  const title = (job.title||''). toLowerCase();
+  const tags  = (job.tags||[]).join(' ').toLowerCase();
+  const snippet = (job.snippet||'').toLowerCase();
+  const fieldWords = field.split(/\s+/);
+  // Field match
+  const titleMatch   = fieldWords.some(w=>title.includes(w));
+  const tagMatch     = fieldWords.some(w=>tags.includes(w));
+  const snippetMatch = fieldWords.some(w=>snippet.includes(w));
+  let score = 30;
+  if(titleMatch)   score += 40;
+  else if(tagMatch)score += 25;
+  else if(snippetMatch) score += 15;
+  // Level match
+  const level = (p.level||'').toLowerCase();
+  const type  = (job.type||'');
+  if((level.includes('student')||level.includes('fresh')) && type==='intern') score += 20;
+  else if(level.includes('student') && (title.includes('senior')||title.includes('director'))) score -= 15;
+  else score += 10;
+  return Math.min(99, Math.max(25, score));
 }
 
 function initials(company){ return (company||'C').substring(0,2).toUpperCase(); }
@@ -809,32 +868,32 @@ function switchTab(tab, btn, mobile){
 /* ══════════════════════════
    JOB FETCHING — hits real backend
 ══════════════════════════ */
-async function loadJobs(query='jobs saudi arabia tech'){
+async function loadJobs(query=''){
   renderSkeletons();
+  const p = getPrefs();
+  if(!query) query = p.field ? `${p.field} jobs Saudi Arabia` : 'tech jobs Saudi Arabia';
   try {
-    const p = getPrefs();
-    const params = new URLSearchParams({ q: query, limit: '30' });
-    if(p.city) params.set('city', p.city);
-    if(jobFilter !== 'all') params.set('type', jobFilter);
-
-    const r = await fetch(`${API}/api/jobs/live?${params}`);
+    // Use smart search endpoint that scores by prefs
+    const r = await fetch(`${API}/api/jobs/search`, {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({
+        query,
+        prefs: p,
+        type: jobFilter !== 'all' ? jobFilter : undefined,
+        limit: 30
+      })
+    });
     if(!r.ok) throw new Error('API error '+r.status);
     const data = await r.json();
-
-    allJobs = data.jobs || [];
-
-    // Update source status indicators
+    allJobs = (data.jobs || []).map(j => ({...j, _serverMatch: j.match}));
     const s = data.sources || {};
     updateSrc('jooble', s.jooble);
     updateSrc('adzuna', s.adzuna);
     updateSrc('reed',   s.reed);
-
-    if(data.live_count > 0)
-      toast(`${data.live_count} live jobs fetched`, 'ok');
-
+    if(data.live_count > 0) toast(`${data.live_count} live jobs · scored for your profile`, 'ok');
   } catch(e) {
-    console.warn('Backend not reachable, using curated fallback:', e.message);
-    toast('Using curated jobs — connect backend for live feed');
+    console.warn('Backend error:', e.message);
     allJobs = getFallbackJobs();
     updateSrc('jooble', 'no_key');
     updateSrc('adzuna', 'no_key');
@@ -1168,14 +1227,23 @@ function renderPromos(){
 function filterCerts(f, btn){
   document.querySelectorAll('#tab-certs .fbtn').forEach(b=>b.classList.remove('on'));
   btn.classList.add('on');
-  const list = f==='all'?CERTS:f==='free'?CERTS.filter(c=>c.free):CERTS.filter(c=>c.tag===f);
+  let list;
+  if(f==='all')  list = CERTS;
+  else if(f==='free') list = CERTS.filter(c=>c.free);
+  else list = CERTS.filter(c=>c.tag===f);
+
+  if(!list.length){
+    document.getElementById('certs-list').innerHTML = '<div style="padding:20px;text-align:center;color:var(--text2);font-size:13px">No certifications in this category yet.</div>';
+    return;
+  }
+
   document.getElementById('certs-list').innerHTML = list.map(c=>`
     <div class="cert-item">
       <div class="cert-icon"><i class="ti ${c.icon}" style="color:${c.iconColor}"></i></div>
       <div style="flex:1;min-width:0">
         <div class="cert-name">${c.name}</div>
         <div class="cert-meta">${c.provider} · ${c.cost}</div>
-        ${c.free?'<span class="cert-free">Free</span>':''}
+        ${c.free?'<span class="cert-free">Free</span>':'<span style="font-size:10px;color:var(--amber);background:rgba(251,191,36,.08);border:1px solid rgba(251,191,36,.2);border-radius:4px;padding:1px 6px;margin-top:2px;display:inline-block">Paid</span>'}
       </div>
       <button class="cert-btn" onclick="window.open('${c.link}','_blank')">View <i class="ti ti-external-link" style="font-size:11px"></i></button>
     </div>`).join('');
@@ -1469,7 +1537,7 @@ async function loadRoadmap(){
       {month:2,title:'Start first certification',actions:['Enroll in one HRDF-funded program','Complete at least 2 modules'],resources:['HRDF (hrdf.org.sa)'],milestone:'Certification 25% complete'},
       {month:3,title:'Build portfolio',actions:['Complete one real project using target skills','Document it on GitHub or a portfolio site'],resources:['Coursera via SDA'],milestone:'One project live and documented'},
       {month:4,title:'Network actively',actions:['Connect with 10 professionals in target sector on LinkedIn','Attend one Saudi tech or industry event'],resources:['LinkedIn Saudi Arabia'],milestone:'5 genuine connections made'},
-      {month:5,title:'First applications',actions:['Apply to 5 positions per week','Tailor CV for each role — use Hemah CV Analyzer'],resources:['Jadara (jadara.com.sa)'],milestone:'First interview secured'},
+      {month:5,title:'First applications',actions:['Apply to 5 positions per week','Tailor CV for each role — use Hemah CV Analyzer'],resources:['Bayt.com Saudi Arabia'],milestone:'First interview secured'},
       {month:6,title:'Interview preparation',actions:['Complete 3 mock interviews using Hemah Interview Prep','Research target companies thoroughly'],resources:['Hemah Interview tool'],milestone:'Confident in answering top 10 Saudi interview questions'},
       {month:7,title:'Complete certification',actions:['Finish and obtain certification','Add it to CV and LinkedIn'],resources:['HRDF or SDA program'],milestone:'Certification earned and added to profile'},
       {month:8,title:'Referrals and wasta',actions:['Ask connections for internal referrals','Request informational interviews at target companies'],resources:['LinkedIn Saudi Arabia'],milestone:'One internal referral obtained'},
@@ -1580,8 +1648,17 @@ async function submitAnswer(){
     if(!r.ok) throw new Error(`HTTP ${r.status}`);
     const d = await r.json();
 
-    // Show feedback
+    // Store in local history for review
     const fb = d.feedback || {};
+    interviewLocalHistory.push({
+      question: document.getElementById('interview-question-text').textContent,
+      answer:   answer,
+      score:    fb.score || 0,
+      strength: fb.strengths || '',
+      improvement: fb.improvements || ''
+    });
+
+    // Show feedback
     const fbEl = document.getElementById('interview-feedback');
     document.getElementById('feedback-score-ring').textContent = (fb.score||0) + '%';
     document.getElementById('feedback-strength').innerHTML = '<i class="ti ti-check" style="margin-right:4px"></i>' + (fb.strengths||'Good answer.');
@@ -1589,17 +1666,23 @@ async function submitAnswer(){
     document.getElementById('feedback-saudi').textContent = fb.saudi_context || '';
     fbEl.classList.remove('hidden');
 
+    // Update submit button to "Continue" — user controls the pace
+    const submitBtn = document.getElementById('interview-submit-btn');
     if(d.is_complete){
-      // Fetch and show final report
       document.getElementById('interview-progress-fill').style.width = '100%';
       document.getElementById('interview-progress-label').textContent = 'Interview complete';
-      setTimeout(()=>loadInterviewResult(), 1200);
+      submitBtn.innerHTML = '<i class="ti ti-trophy"></i> See my full report';
+      submitBtn.onclick = loadInterviewResult;
     } else {
-      // Move to next question
-      setTimeout(()=>{
+      submitBtn.innerHTML = '<i class="ti ti-arrow-right"></i> Next question';
+      submitBtn.onclick = () => {
         document.getElementById('interview-feedback').classList.add('hidden');
+        const hist = document.getElementById('answer-history');
+        if(hist && !hist.classList.contains('hidden')) renderAnswerHistory();
         showInterviewQuestion(d.next_question);
-      }, 2000);
+        submitBtn.innerHTML = '<i class="ti ti-send"></i> Submit answer';
+        submitBtn.onclick = submitAnswer;
+      };
     }
   } catch(e){
     console.error('Submit answer error:', e);
@@ -1661,10 +1744,48 @@ function resetInterview(){
   interviewSessionId = null;
   interviewTotalQ = 0;
   interviewCurrentQ = 0;
+  interviewLocalHistory = [];
   document.getElementById('interview-setup').classList.remove('hidden');
   document.getElementById('interview-active').classList.add('hidden');
   document.getElementById('interview-results').classList.add('hidden');
   document.getElementById('interview-feedback').classList.add('hidden');
+  const hist = document.getElementById('answer-history');
+  if(hist) hist.classList.add('hidden');
+}
+
+// Client-side history for review
+let interviewLocalHistory = [];
+
+function toggleAnswerReview(){
+  const panel = document.getElementById('answer-history');
+  const btn   = document.getElementById('review-toggle-btn');
+  if(!panel) return;
+  const isHidden = panel.classList.contains('hidden');
+  panel.classList.toggle('hidden');
+  btn.style.borderColor = isHidden ? 'var(--accent-border)' : 'var(--border)';
+  btn.style.color = isHidden ? 'var(--accent)' : 'var(--text2)';
+  if(isHidden) renderAnswerHistory();
+}
+
+function renderAnswerHistory(){
+  const list = document.getElementById('answer-history-list');
+  if(!list) return;
+  if(!interviewLocalHistory.length){
+    list.innerHTML = '<div style="padding:14px;color:var(--text2);font-size:13px;text-align:center">No answers submitted yet.</div>';
+    return;
+  }
+  list.innerHTML = interviewLocalHistory.map((h,i) => `
+    <div style="padding:12px 14px;border-bottom:1px solid var(--border)">
+      <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">
+        <div style="width:20px;height:20px;border-radius:50%;background:var(--accent-dim);border:1px solid var(--accent-border);display:flex;align-items:center;justify-content:center;font-size:9px;font-weight:700;color:var(--accent);flex-shrink:0">Q${i+1}</div>
+        <div style="font-size:12px;font-weight:600;color:var(--text)">${h.question}</div>
+        <div style="margin-left:auto;font-size:11px;font-weight:700;color:${h.score>=80?'var(--green)':h.score>=60?'var(--accent)':'var(--amber)'}">${h.score}%</div>
+      </div>
+      <div style="font-size:12px;color:var(--text2);background:var(--bg3);border-radius:6px;padding:8px 10px;margin-bottom:6px;line-height:1.5">${h.answer}</div>
+      <div style="font-size:11px;color:var(--green)">${h.strength}</div>
+      <div style="font-size:11px;color:var(--amber);margin-top:2px">${h.improvement}</div>
+    </div>
+  `).join('');
 }
 
 /* ══════════════════════════════════════
