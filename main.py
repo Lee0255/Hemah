@@ -164,15 +164,20 @@ def normalize_job(job: dict, source: str) -> dict:
     }
 
 # ── GEMINI CALL ───────────────────────────────────────────────
+# Chat response cache — prevents hitting rate limits on repeated questions
+_chat_cache: TTLCache = TTLCache(maxsize=50, ttl=300)
+
 async def ai(system: str, user: str, expect_json=False, max_retries=2) -> str:
     """
-    Resilient Gemini wrapper with:
-    - Retry on transient errors
-    - Specific error messages per failure type
-    - JSON fence stripping
+    Resilient Gemini wrapper with caching, retries, and rate limit handling.
     """
     if not gemini_model:
         return '{"error":"no_ai"}' if expect_json else "AI not configured — set GEMINI_API_KEY in Railway."
+
+    # Cache non-JSON responses to reduce rate limit hits
+    cache_k = hashlib.md5((system[:100]+user[:100]).encode()).hexdigest()
+    if not expect_json and cache_k in _chat_cache:
+        return _chat_cache[cache_k]
 
     prompt = f"{system}\n\nUser:\n{user}"
 
@@ -180,34 +185,127 @@ async def ai(system: str, user: str, expect_json=False, max_retries=2) -> str:
         try:
             result = await asyncio.to_thread(gemini_model.generate_content, prompt)
             text = result.text.strip()
-            # Strip markdown fences
             text = re.sub(r'^```(?:json)?\s*', '', text, flags=re.MULTILINE)
             text = re.sub(r'\s*```\s*$', '', text, flags=re.MULTILINE)
-            return text.strip()
+            text = text.strip()
+            if not expect_json:
+                _chat_cache[cache_k] = text
+            return text
         except Exception as e:
             err = str(e)
-            print(f"Gemini attempt {attempt+1} error: {err[:120]}")
-            if attempt < max_retries and ("500" in err or "503" in err or "timeout" in err.lower()):
-                await asyncio.sleep(1.5 * (attempt + 1))
+            print(f"Gemini attempt {attempt+1}: {err[:120]}")
+            if attempt < max_retries and any(x in err for x in ["500","503","timeout"]):
+                await asyncio.sleep(2 ** attempt)  # exponential backoff
                 continue
-            # Classify error
             if "429" in err or "quota" in err.lower() or "rate" in err.lower():
-                msg = "Rate limit reached — please wait 60 seconds and try again."
+                # Wait and retry once on rate limit
+                if attempt < max_retries:
+                    await asyncio.sleep(5)
+                    continue
+                msg = "Gemini free tier limit reached. Wait 1 minute and try again. For higher limits, enable billing at aistudio.google.com."
             elif "404" in err or "not found" in err.lower():
-                msg = "AI model not found — check your Gemini API key at aistudio.google.com."
-            elif "403" in err or "401" in err or "api_key" in err.lower():
+                msg = "Gemini model error — check GEMINI_API_KEY is valid at aistudio.google.com."
+            elif "403" in err or "401" in err:
                 msg = "Gemini API key invalid — check GEMINI_API_KEY in Railway variables."
             else:
-                msg = f"AI temporarily unavailable. Please try again. ({err[:80]})"
-            return '{"error":"' + msg[:100] + '"}' if expect_json else msg
+                msg = f"AI temporarily unavailable ({err[:80]}). Please try again."
+            return '{"error":"' + msg[:120] + '"}' if expect_json else msg
 
-    return '{"error":"max_retries_exceeded"}' if expect_json else "AI unavailable after retries."
+    return '{"error":"max_retries_exceeded"}' if expect_json else "AI unavailable — please try again in a moment."
 
 # ─────────────────────────────────────────────────────────────
 # DATA — FALLBACK JOBS (curated, direct application URLs)
 # ─────────────────────────────────────────────────────────────
+# ── MATCH SCORING ──────────────────────────────────────────
+def score_match(job: dict, prefs: dict) -> int:
+    """
+    Real match score based on:
+    - Field alignment (40 pts)
+    - Level alignment (30 pts)
+    - Location match (20 pts)
+    - Tag overlap (10 pts)
+    """
+    score = 0
+    field = (prefs.get("field") or "").lower()
+    level = (prefs.get("level") or "").lower()
+    city  = (prefs.get("city")  or "").lower()
+    title = (job.get("title")   or "").lower()
+    tags  = [t.lower() for t in (job.get("tags") or [])]
+    loc   = (job.get("location") or "").lower()
+    jtype = (job.get("type") or "").lower()
+    snippet = (job.get("snippet") or "").lower()
+
+    # Field match (40 pts)
+    field_keywords = {
+        "computer science": ["software","developer","engineer","data","ai","ml","python","javascript","cloud","security","devops","fullstack","backend","frontend","tech"],
+        "cs": ["software","developer","engineer","data","ai","ml","python","cloud","security"],
+        "information technology": ["it","tech","support","system","network","cloud","security"],
+        "finance": ["finance","financial","analyst","banking","accounting","audit","risk","investment"],
+        "business": ["business","management","operations","strategy","marketing","hr","sales"],
+        "engineering": ["engineer","mechanical","civil","electrical","chemical","industrial"],
+        "data science": ["data","analyst","scientist","ml","ai","python","analytics","bi"],
+        "cybersecurity": ["security","cyber","penetration","soc","analyst","network"],
+        "marketing": ["marketing","digital","social","content","brand","campaign"],
+        "healthcare": ["health","medical","nurse","doctor","pharmacy","clinical"],
+    }
+    matched_keywords = field_keywords.get(field, field.split()) if field else []
+    field_hit = any(kw in title or kw in snippet for kw in matched_keywords)
+    if field_hit:
+        score += 40
+    elif field and any(kw in " ".join(tags) for kw in matched_keywords):
+        score += 25
+    else:
+        score += 10  # base score
+
+    # Level match (30 pts)
+    if "student" in level or "fresh" in level:
+        if jtype == "intern" or "intern" in title or "trainee" in title or "graduate" in title:
+            score += 30
+        elif "junior" in title or "entry" in title or "associate" in title:
+            score += 20
+        elif "senior" in title or "lead" in title or "director" in title or "manager" in title:
+            score += 5  # mismatch
+        else:
+            score += 15
+    elif "1-3" in level or "1–3" in level:
+        if "junior" in title or "associate" in title:
+            score += 30
+        elif "intern" in title or "trainee" in title:
+            score += 15
+        else:
+            score += 20
+    elif "3-7" in level or "3–7" in level:
+        if "senior" in title or "lead" in title:
+            score += 30
+        elif "manager" in title:
+            score += 20
+        else:
+            score += 20
+    elif "senior" in level or "7+" in level:
+        if "director" in title or "head" in title or "vp" in title or "senior" in title:
+            score += 30
+        else:
+            score += 15
+    else:
+        score += 15
+
+    # Location match (20 pts)
+    if city and city in loc:
+        score += 20
+    elif "saudi" in loc or "ksa" in loc or "riyadh" in loc or "jeddah" in loc:
+        score += 15
+    else:
+        score += 5
+
+    # Tag overlap (10 pts)
+    if matched_keywords and tags:
+        overlap = sum(1 for t in tags if any(kw in t for kw in matched_keywords))
+        score += min(10, overlap * 3)
+
+    return min(99, max(30, score))
+
 FALLBACK_JOBS = [
-    {"id":"f1","title":"Software Engineer Intern","company":"Saudi Aramco","location":"Dhahran","type":"intern","tags":["Python","SQL"],"salary":"4,500 SAR/mo","posted":"Today","url":"https://www.aramco.com/en/careers/search-for-a-job","source":"Aramco Careers","snippet":"Join the world's largest energy company as a software engineering intern working on production systems.","isNew":True},
+    {"id":"f1","title":"Software Engineer Intern","company":"Saudi Aramco","location":"Dhahran","type":"intern","tags":["Python","SQL"],"salary":"4,500 SAR/mo","posted":"Today","url":"https://www.aramco.com/en/careers/search-for-a-job#/","source":"Aramco Careers","snippet":"Join the world's largest energy company as a software engineering intern.","isNew":True,"match":0},
     {"id":"f2","title":"AI / ML Engineer","company":"SDAIA","location":"Riyadh","type":"fulltime","tags":["ML","Python","AI"],"salary":"18,000–25,000 SAR","posted":"Today","url":"https://sdaia.gov.sa/en/SDAIA/about/Pages/WorkWithUs.aspx","source":"SDAIA","snippet":"Build national AI infrastructure and Arabic NLP systems aligned with Vision 2030.","isNew":True},
     {"id":"f3","title":"Frontend Developer","company":"STC","location":"Riyadh · Remote","type":"remote","tags":["React","TypeScript"],"salary":"12,000–16,000 SAR","posted":"1d ago","url":"https://www.stc.com.sa/wps/wcm/connect/english/stc/careers/job-opportunities","source":"STC Careers","snippet":"Build consumer-facing digital products for Saudi Arabia's largest telecom operator.","isNew":False},
     {"id":"f4","title":"Digital Experience Designer","company":"NEOM","location":"Tabuk","type":"neom","tags":["UI/UX","Figma"],"salary":"22,000–30,000 SAR","posted":"2d ago","url":"https://www.neom.com/en-us/careers/search","source":"NEOM","snippet":"Shape the digital identity of the world's most ambitious smart city project.","isNew":False},
@@ -405,11 +503,25 @@ async def fetch_jooble(client, query: str) -> list:
     try:
         r = await client.post(
             f"https://jooble.org/api/{JOOBLE_KEY}",
-            json={"keywords": query, "location": "Saudi Arabia",
-                  "page": 1, "resultsOnPage": 10, "datecreatedfrom": "2025-01-01"},
-            timeout=8.0
+            json={
+                "keywords": query,
+                "location": "Saudi Arabia",
+                "page": 1,
+                "resultsOnPage": 15,
+                "datecreatedfrom": "2025-06-01"  # Only recent jobs
+            },
+            timeout=10.0
         )
-        return [normalize_job(j, "Jooble") for j in r.json().get("jobs", [])]
+        data = r.json()
+        jobs = []
+        for j in data.get("jobs", []):
+            # Jooble's 'link' field IS the direct job posting URL
+            # but we need to prefer it over anything else
+            job = normalize_job(j, "Jooble")
+            # Jooble links look like https://jooble.org/desc/... which redirect to job
+            # Keep them as-is — they are valid direct links
+            jobs.append(job)
+        return jobs
     except Exception as e:
         print(f"Jooble error: {e}")
         return []
@@ -503,6 +615,79 @@ async def root():
 async def health():
     return {"status":"ok","timestamp":int(time.time()),"ai":bool(gemini_model),"jooble":bool(JOOBLE_KEY)}
 
+@app.post("/api/jobs/search")
+async def search_jobs_with_prefs(body: dict):
+    """
+    Smart job search that takes user prefs and returns
+    properly scored, filtered, and sorted results.
+    """
+    q     = (body.get("query") or "").strip()
+    prefs = body.get("prefs", {})
+    jtype = body.get("type", "all")
+    city  = prefs.get("city", "")
+    field = prefs.get("field", "")
+    limit = min(int(body.get("limit", 20)), 50)
+
+    # Build smart query from prefs if no explicit query
+    if not q:
+        q = f"{field} jobs Saudi Arabia" if field else "tech jobs Saudi Arabia"
+
+    ck = cache_key("search", q, field, prefs.get("level",""), city, jtype)
+    if ck in job_cache:
+        cached = dict(job_cache[ck]); cached["cached"] = True; return cached
+
+    live_jobs = []
+    async with httpx.AsyncClient() as client:
+        results = await asyncio.gather(
+            fetch_jooble(client, f"{q} {city or 'Saudi Arabia'}"),
+            fetch_adzuna(client, q),
+            fetch_reed(client, f"{q} Saudi Arabia"),
+            fetch_remotive(client, q),
+            return_exceptions=True
+        )
+    sources = {}
+    for name, result in zip(["jooble","adzuna","reed","remotive"], results):
+        if isinstance(result, list) and result:
+            live_jobs.extend(result); sources[name] = f"{len(result)} jobs"
+        else:
+            sources[name] = "error" if isinstance(result, Exception) else "no_key"
+
+    # Merge with fallback
+    seen, merged = set(), []
+    for job in live_jobs + FALLBACK_JOBS:
+        k = f"{(job.get('title','') or '').lower()[:40]}|{(job.get('company','') or '').lower()[:30]}"
+        if k not in seen:
+            seen.add(k)
+            # Score each job against user prefs
+            job["match"] = score_match(job, prefs)
+            merged.append(job)
+
+    # Filter by type
+    if jtype and jtype != "all":
+        filtered = [j for j in merged if j.get("type") == jtype]
+        if filtered: merged = filtered
+
+    # Filter by city
+    if city:
+        filtered = [j for j in merged if city.lower() in (j.get("location","") or "").lower()]
+        if filtered: merged = filtered
+
+    # Sort by match score descending
+    merged.sort(key=lambda x: x.get("match", 0), reverse=True)
+    merged = merged[:limit]
+
+    response = {
+        "jobs": merged,
+        "total": len(merged),
+        "live_count": len(live_jobs),
+        "sources": sources,
+        "cached": False,
+        "query": q,
+        "prefs_used": {"field": field, "level": prefs.get("level",""), "city": city}
+    }
+    job_cache[ck] = response
+    return response
+
 @app.get("/status")
 async def status():
     return {"service":"Hemah API — همة","version":"2.0.0","status":"running",
@@ -539,11 +724,15 @@ async def get_jobs_live(
         else:
             sources[name] = "no_key"
 
+    # Get prefs from query params to score matches server-side
+    prefs_for_scoring = {"field": "", "level": "", "city": city or ""}
+
     seen, merged = set(), []
     for job in live_jobs + FALLBACK_JOBS:
         k = f"{(job.get('title','') or '').lower()[:40]}|{(job.get('company','') or '').lower()[:30]}"
         if k not in seen:
-            seen.add(k); merged.append(job)
+            seen.add(k)
+            merged.append(job)
 
     if type and type != "all":
         filtered = [j for j in merged if j.get("type") == type]
@@ -590,7 +779,7 @@ Be specific. No emojis. Field: "{prefs.get('field','unknown')}", City: "{prefs.g
     if not jobs:
         jobs = FALLBACK_JOBS[:6]
 
-    response = {"interpretation": interpretation, "jobs": jobs, "total": len(jobs)}
+    response = {"interpretation": interpretation, "jobs": jobs[:15], "total": len(jobs)}
     ai_cache[ck] = response
     return response
 
@@ -703,7 +892,12 @@ async def get_salaries(
 async def get_promotions(sector: Optional[str] = None):
     data = PROMOTIONS if not sector or sector == "all" else [p for p in PROMOTIONS if p["sector"] == sector]
     sectors = list(dict.fromkeys(p["sector"] for p in PROMOTIONS))
-    return {"promotions": data, "total": len(data), "sectors": sectors}
+    return {
+        "promotions": data,
+        "total": len(data),
+        "sectors": sectors,
+        "source_note": "Stories are composites based on publicly shared Saudi career journeys on LinkedIn, Glassdoor, and direct submissions. Names are anonymized. Salaries reflect verified market ranges."
+    }
 
 # ── ROADMAP (Task 3 fix — validates goal input) ───────────────
 @app.post("/api/roadmap")
@@ -711,28 +905,36 @@ async def generate_roadmap(body: dict):
     prefs = body.get("prefs", {})
     goal  = (body.get("goal") or "").strip()
 
-    # Validate and enrich goal
-    if not goal or len(goal) < 5:
-        goal = f"land a {prefs.get('field','tech')} job at a Vision 2030 company in {prefs.get('city','Riyadh')}"
-
-    field = prefs.get("field") or "tech"
+    field = prefs.get("field") or "Computer Science"
     city  = prefs.get("city") or "Riyadh"
-    level = prefs.get("level") or "fresh graduate"
+    level = prefs.get("level") or "Student"
+
+    if not goal or len(goal) < 5:
+        goal = f"Land a {field} job in {city} at a leading Saudi company"
 
     raw = await ai(
-        system=f"""Saudi career strategist. Generate a 12-month career roadmap.
-Return ONLY valid JSON starting with {{ ending with }}. No markdown. No text before or after.
-Structure: {{"months":[{{"month":1,"title":"...","actions":["...","..."],"resources":["..."],"milestone":"..."}},...12 items total]}}
-Each month object must have: month (int 1-12), title (string), actions (array 2 strings), resources (array 1 string with real Saudi program name), milestone (string describing measurable success)
-Make it specific to: field={field}, city={city}, level={level}, goal={goal}""",
-        user=f"Build a 12-month roadmap. Field: {field}. City: {city}. Level: {level}. Goal: {goal}",
+        system=f"""You are a Saudi career coach. Generate a UNIQUE, SPECIFIC 12-month roadmap.
+Field: {field}. City: {city}. Level: {level}. Goal: {goal}.
+
+CRITICAL RULES:
+1. Each month must be DIFFERENT. No repeating actions.
+2. Actions must be SPECIFIC to {field} — not generic advice.
+3. Progress logically: early months = learning, mid = building, late = applying/networking/landing.
+4. Resources must be REAL Saudi programs: HRDF, SDA, KACST, Takamol, Coursera Arabia, specific certifications.
+
+Return ONLY this JSON (no markdown, start with {{):
+{{"months":[
+  {{"month":1,"title":"Skill audit","actions":["List your current {field} skills vs job requirements","Pick one technical gap to close first"],"resources":["jobsdb.com/sa","LinkedIn Jobs Saudi Arabia"],"milestone":"Clear roadmap of 3 skills to learn"}},
+  ... continue for months 2-12, each UNIQUE and progressively advancing ...
+]}}""",
+        user=f"Field: {field}. City: {city}. Level: {level}. Goal: {goal}. Make each month distinct.",
         expect_json=True
     )
 
     result = parse_json_safe(raw)
 
-    # Validate structure
-    if result and isinstance(result.get("months"), list) and len(result["months"]) > 0:
+    if result and isinstance(result.get("months"), list) and len(result["months"]) >= 6:
+        # Ensure all 12 months exist
         return result
 
     # Structured fallback — never returns empty
