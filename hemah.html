@@ -409,10 +409,10 @@ input,textarea,select{font-family:'Inter',sans-serif;color:var(--text)}
       <div class="card-label">Job boards</div>
       <a href="https://www.bayt.com/en/saudi-arabia/jobs/" target="_blank" class="qlink"><i class="ti ti-external-link"></i>Bayt.com</a>
       <a href="https://www.linkedin.com/jobs/search/?location=Saudi%20Arabia" target="_blank" class="qlink"><i class="ti ti-brand-linkedin"></i>LinkedIn KSA</a>
+      <a href="https://www.gulftalent.com/saudi-arabia/jobs" target="_blank" class="qlink"><i class="ti ti-external-link"></i>GulfTalent KSA</a>
       <a href="https://careers.aramco.com/en/" target="_blank" class="qlink"><i class="ti ti-external-link"></i>Aramco Careers</a>
       <a href="https://www.neom.com/en-us/careers/search" target="_blank" class="qlink"><i class="ti ti-external-link"></i>NEOM Careers</a>
       <a href="https://www.amazon.jobs/en/search?loc_query=Saudi+Arabia" target="_blank" class="qlink"><i class="ti ti-external-link"></i>Amazon Jobs KSA</a>
-      <a href="https://remotive.com/remote-jobs" target="_blank" class="qlink"><i class="ti ti-external-link"></i>Remotive (Remote)</a>
     </div>
     <div class="card">
       <div class="card-label">Saudi programs</div>
@@ -566,7 +566,7 @@ input,textarea,select{font-family:'Inter',sans-serif;color:var(--text)}
       </div>
       <div class="chat-wrap">
         <div class="chat-msgs" id="chat-msgs">
-          <div class="bubble ai">مرحباً. I'm your Hemah career guide with live job search. I can find current openings across Jooble, Adzuna, and Reed right now, analyze your CV against Saudi HR standards, compare salaries by city, and plan your Vision 2030 career path. What would you like to work on?</div>
+          <div class="bubble ai">مرحباً. I'm your Hemah career guide with live job search. I can find current openings across Saudi Arabia right now, analyze your CV against Saudi HR standards, compare salaries by city, and plan your Vision 2030 career path. What would you like to work on?</div>
         </div>
         <div class="chat-row">
           <input class="chat-in" id="chat-in" placeholder="Find jobs, analyze CV, compare salaries, plan career..." onkeydown="if(event.key==='Enter')sendChat()"/>
@@ -688,8 +688,6 @@ input,textarea,select{font-family:'Inter',sans-serif;color:var(--text)}
     <div class="card">
       <div class="card-label">Live sources</div>
       <div class="src-row"><span>Jooble</span><span class="src-status" id="src-jooble" style="color:var(--text3)">—</span></div>
-      <div class="src-row"><span>Adzuna</span><span class="src-status" id="src-adzuna" style="color:var(--text3)">—</span></div>
-      <div class="src-row"><span>Reed</span><span class="src-status" id="src-reed" style="color:var(--text3)">—</span></div>
       <div class="src-row"><span>Curated KSA</span><span class="src-status" style="color:var(--green)">Active</span></div>
     </div>
 
@@ -752,39 +750,123 @@ const ALL_TABS = ['jobs','promoted','cv','certs','salary','chat','roadmap','inte
 let PROMOS = []; // loaded from /api/promotions
 
 const CERTS = [
-  // Cloud
-  {name:'AWS Cloud Practitioner',provider:'Amazon Web Services',icon:'ti-cloud',iconColor:'#d4901a',tag:'cloud',free:true,cost:'Free via Saudi Digital Academy',link:'https://aws.amazon.com/certification/'},
-  {name:'AWS Solutions Architect Associate',provider:'Amazon Web Services',icon:'ti-cloud',iconColor:'#d4901a',tag:'cloud',free:false,cost:'250 USD · HRDF refund available',link:'https://aws.amazon.com/certification/certified-solutions-architect-associate/'},
-  {name:'Azure Fundamentals AZ-900',provider:'Microsoft',icon:'ti-brand-azure',iconColor:'#0078D4',tag:'cloud',free:true,cost:'Free via Microsoft Learn',link:'https://learn.microsoft.com/certifications/azure-fundamentals/'},
-  {name:'Azure Developer AZ-204',provider:'Microsoft',icon:'ti-brand-azure',iconColor:'#0078D4',tag:'cloud',free:false,cost:'165 USD · high demand in KSA',link:'https://learn.microsoft.com/certifications/azure-developer/'},
-  {name:'Google Cloud Associate',provider:'Google Cloud',icon:'ti-brand-google',iconColor:'#4285F4',tag:'cloud',free:false,cost:'200 USD',link:'https://cloud.google.com/certification/cloud-engineer'},
-  // AI / Data
-  {name:'Google Data Analytics',provider:'Google · Coursera',icon:'ti-chart-bar',iconColor:'#4285F4',tag:'ai',free:true,cost:'Free via Saudi Digital Academy',link:'https://www.sda.edu.sa'},
-  {name:'AI for Everyone',provider:'deeplearning.ai',icon:'ti-cpu',iconColor:'#0056D2',tag:'ai',free:true,cost:'Free audit',link:'https://www.coursera.org/learn/ai-for-everyone'},
-  {name:'Python for Data Science',provider:'IBM · edX',icon:'ti-code',iconColor:'#2D8D3B',tag:'ai',free:true,cost:'Free audit',link:'https://www.edx.org/professional-certificate/ibm-data-science'},
-  {name:'TensorFlow Developer Certificate',provider:'Google',icon:'ti-brain',iconColor:'#FF6F00',tag:'ai',free:false,cost:'100 USD · top ML credential',link:'https://www.tensorflow.org/certificate'},
-  {name:'IBM Data Science Professional',provider:'IBM · Coursera',icon:'ti-chart-dots',iconColor:'#1F70C1',tag:'ai',free:true,cost:'Free audit via SDA',link:'https://www.coursera.org/professional-certificates/ibm-data-science'},
-  {name:'Meta Social Media Marketing',provider:'Meta · Coursera',icon:'ti-brand-meta',iconColor:'#0866FF',tag:'ai',free:true,cost:'Free audit',link:'https://www.coursera.org/professional-certificates/facebook-social-media-marketing'},
-  // Security
-  {name:'Cybersecurity Fundamentals',provider:'HRDF · IBM',icon:'ti-shield',iconColor:'#734F96',tag:'security',free:true,cost:'Free — HRDF funded',link:'https://www.hrdf.org.sa'},
-  {name:'CompTIA Security+',provider:'CompTIA',icon:'ti-shield-lock',iconColor:'#C8202F',tag:'security',free:false,cost:'404 USD · HRDF subsidy available',link:'https://www.comptia.org/certifications/security'},
-  {name:'Certified Ethical Hacker (CEH)',provider:'EC-Council',icon:'ti-shield-check',iconColor:'#1a3a5f',tag:'security',free:false,cost:'950 USD · top Saudi gov security cert',link:'https://www.eccouncil.org/ceh/'},
-  {name:'CISSP',provider:'ISC²',icon:'ti-lock',iconColor:'#005A8E',tag:'security',free:false,cost:'699 USD · senior security roles',link:'https://www.isc2.org/Certifications/CISSP'},
-  // Management
-  {name:'Project Management PMP',provider:'PMI Saudi Chapter',icon:'ti-list-check',iconColor:'#1e3a5f',tag:'pm',free:false,cost:'Subsidized · 500 SAR via HRDF',link:'https://www.pmi.org'},
-  {name:'Google Project Management',provider:'Google · Coursera',icon:'ti-checklist',iconColor:'#34A853',tag:'pm',free:true,cost:'Free via SDA',link:'https://www.coursera.org/professional-certificates/google-project-management'},
-  {name:'TOGAF 9 Foundation',provider:'The Open Group',icon:'ti-building',iconColor:'#5a3a7a',tag:'pm',free:false,cost:'700 SAR · valued in government',link:'https://www.opengroup.org/togaf'},
-  {name:'Scrum Master (CSM)',provider:'Scrum Alliance',icon:'ti-refresh',iconColor:'#009FDA',tag:'pm',free:false,cost:'895 USD · high ROI in Saudi tech',link:'https://www.scrumalliance.org/get-certified/scrum-master-track/certified-scrummaster'},
-  // Saudi Gov / Programs
-  {name:'Saudi Data & AI Certificate',provider:'SDAIA',icon:'ti-robot',iconColor:'#734F96',tag:'gov',free:true,cost:'Free — Saudi nationals priority',link:'https://sdaia.gov.sa'},
-  {name:'Digital Skills for All',provider:'Saudi Digital Academy',icon:'ti-school',iconColor:'#006B3F',tag:'gov',free:true,cost:'Free — wide course catalogue',link:'https://www.sda.edu.sa'},
-  {name:'Cybersecurity Program',provider:'HRDF',icon:'ti-building-community',iconColor:'#1a3a5f',tag:'gov',free:true,cost:'Free for Saudi nationals',link:'https://www.hrdf.org.sa'},
-  {name:'Takamol Professional Dev',provider:'Takamol',icon:'ti-certificate',iconColor:'#734F96',tag:'gov',free:true,cost:'Free · Saudi HR development',link:'https://takamol.com.sa'},
-  // Finance
-  {name:'CFA Level 1',provider:'CFA Institute',icon:'ti-currency-dollar',iconColor:'#1a5a3a',tag:'finance',free:false,cost:'HRDF partial subsidy available',link:'https://www.cfainstitute.org'},
-  {name:'ACCA (Accounting)',provider:'ACCA Global',icon:'ti-report-money',iconColor:'#004B87',tag:'finance',free:false,cost:'Subsidized via HRDF',link:'https://www.accaglobal.com'},
-  {name:'Financial Risk Manager (FRM)',provider:'GARP',icon:'ti-trending-up',iconColor:'#1a3a5f',tag:'finance',free:false,cost:'Top banking cert in Saudi',link:'https://www.garp.org/frm'},
+  // ── TECH / CS ──────────────────────────────────────
+  {name:'Python for Everybody',provider:'University of Michigan · Coursera',icon:'ti-code',iconColor:'#2D8D3B',tag:'cloud',fields:['cs','computer science','software','data','programming'],free:true,cost:'Free audit',link:'https://www.coursera.org/specializations/python',platform:'Coursera'},
+  {name:'AWS Cloud Practitioner',provider:'Amazon Web Services',icon:'ti-cloud',iconColor:'#d4901a',tag:'cloud',fields:['cs','computer science','cloud','it','software'],free:true,cost:'Free via Saudi Digital Academy',link:'https://aws.amazon.com/certification/',platform:'AWS / SDA'},
+  {name:'AWS Solutions Architect Associate',provider:'Amazon Web Services',icon:'ti-cloud',iconColor:'#d4901a',tag:'cloud',fields:['cs','cloud','software','it'],free:false,cost:'250 USD · HRDF refund available',link:'https://aws.amazon.com/certification/certified-solutions-architect-associate/',platform:'AWS'},
+  {name:'Azure Fundamentals AZ-900',provider:'Microsoft',icon:'ti-brand-azure',iconColor:'#0078D4',tag:'cloud',fields:['cs','cloud','it','computer science'],free:true,cost:'Free via Microsoft Learn',link:'https://learn.microsoft.com/certifications/azure-fundamentals/',platform:'Microsoft Learn'},
+  {name:'Azure Developer AZ-204',provider:'Microsoft',icon:'ti-brand-azure',iconColor:'#0078D4',tag:'cloud',fields:['cs','software','cloud'],free:false,cost:'165 USD · high demand in KSA',link:'https://learn.microsoft.com/certifications/azure-developer/',platform:'Microsoft Learn'},
+  {name:'Full-Stack Web Development',provider:'Meta · Coursera',icon:'ti-code',iconColor:'#0866FF',tag:'cloud',fields:['cs','software','web','computer science'],free:true,cost:'Free audit · certificate paid',link:'https://www.coursera.org/professional-certificates/meta-full-stack-developer',platform:'Coursera'},
+  {name:'CS50: Introduction to Computer Science',provider:'Harvard · edX',icon:'ti-school',iconColor:'#A51C30',tag:'cloud',fields:['cs','computer science','software','programming','student'],free:true,cost:'Free audit · most respected CS cert',link:'https://cs50.harvard.edu/x',platform:'edX'},
+  // ── AI / DATA ───────────────────────────────────────
+  {name:'AI for Everyone',provider:'deeplearning.ai · Coursera',icon:'ti-cpu',iconColor:'#0056D2',tag:'ai',fields:['cs','ai','data','computer science','any'],free:true,cost:'Free audit',link:'https://www.coursera.org/learn/ai-for-everyone',platform:'Coursera'},
+  {name:'Google Data Analytics',provider:'Google · Coursera',icon:'ti-chart-bar',iconColor:'#4285F4',tag:'ai',fields:['cs','data','business','analytics','computer science'],free:true,cost:'Free via Saudi Digital Academy',link:'https://www.sda.edu.sa',platform:'Coursera / SDA'},
+  {name:'IBM Data Science Professional',provider:'IBM · Coursera',icon:'ti-chart-dots',iconColor:'#1F70C1',tag:'ai',fields:['data','cs','analytics','computer science'],free:true,cost:'Free audit via SDA',link:'https://www.coursera.org/professional-certificates/ibm-data-science',platform:'Coursera / SDA'},
+  {name:'TensorFlow Developer Certificate',provider:'Google',icon:'ti-brain',iconColor:'#FF6F00',tag:'ai',fields:['cs','ai','ml','computer science'],free:false,cost:'100 USD · top ML credential',link:'https://www.tensorflow.org/certificate',platform:'Google'},
+  {name:'Machine Learning Specialization',provider:'Andrew Ng · Coursera',icon:'ti-brain',iconColor:'#0056D2',tag:'ai',fields:['cs','ai','data','ml','computer science'],free:true,cost:'Free audit',link:'https://www.coursera.org/specializations/machine-learning-introduction',platform:'Coursera'},
+  {name:'Saudi Data & AI Certificate',provider:'SDAIA',icon:'ti-robot',iconColor:'#734F96',tag:'gov',fields:['cs','ai','data','computer science','any'],free:true,cost:'Free — Saudi nationals priority',link:'https://sdaia.gov.sa',platform:'SDAIA'},
+  {name:'Data Analysis with Python',provider:'IBM · Coursera',icon:'ti-chart-bar',iconColor:'#2D8D3B',tag:'ai',fields:['data','cs','analytics','finance','business'],free:true,cost:'Free audit',link:'https://www.coursera.org/learn/data-analysis-with-python',platform:'Coursera'},
+  // ── TUWAIQ ACADEMY ─────────────────────────────────
+  {name:'Cybersecurity Bootcamp',provider:'Tuwaiq Academy',icon:'ti-shield',iconColor:'#006B3F',tag:'security',fields:['cs','security','computer science','it'],free:true,cost:'Free — Saudi nationals · intensive 12 weeks',link:'https://tuwaiq.edu.sa',platform:'Tuwaiq Academy'},
+  {name:'Data Science Bootcamp',provider:'Tuwaiq Academy',icon:'ti-chart-dots',iconColor:'#006B3F',tag:'ai',fields:['cs','data','ai','computer science'],free:true,cost:'Free — Saudi nationals · top rated',link:'https://tuwaiq.edu.sa',platform:'Tuwaiq Academy'},
+  {name:'Full-Stack Development Bootcamp',provider:'Tuwaiq Academy',icon:'ti-code',iconColor:'#006B3F',tag:'cloud',fields:['cs','software','web','computer science'],free:true,cost:'Free — Saudi nationals',link:'https://tuwaiq.edu.sa',platform:'Tuwaiq Academy'},
+  {name:'AI & Machine Learning Bootcamp',provider:'Tuwaiq Academy',icon:'ti-cpu',iconColor:'#006B3F',tag:'ai',fields:['cs','ai','ml','data','computer science'],free:true,cost:'Free — Saudi nationals',link:'https://tuwaiq.edu.sa',platform:'Tuwaiq Academy'},
+  {name:'Cloud Computing Bootcamp',provider:'Tuwaiq Academy',icon:'ti-cloud',iconColor:'#006B3F',tag:'cloud',fields:['cs','cloud','it','computer science'],free:true,cost:'Free — Saudi nationals',link:'https://tuwaiq.edu.sa',platform:'Tuwaiq Academy'},
+  // ── IBM SKILLSBUILD ────────────────────────────────
+  {name:'Introduction to Artificial Intelligence',provider:'IBM SkillsBuild',icon:'ti-cpu',iconColor:'#1F70C1',tag:'ai',fields:['cs','ai','computer science','any'],free:true,cost:'Free · digital badge included',link:'https://skillsbuild.org',platform:'IBM SkillsBuild'},
+  {name:'Data Fundamentals',provider:'IBM SkillsBuild',icon:'ti-chart-bar',iconColor:'#1F70C1',tag:'ai',fields:['data','cs','business','any'],free:true,cost:'Free · digital badge',link:'https://skillsbuild.org',platform:'IBM SkillsBuild'},
+  {name:'Cybersecurity Fundamentals',provider:'IBM SkillsBuild',icon:'ti-shield',iconColor:'#1F70C1',tag:'security',fields:['cs','security','it','computer science'],free:true,cost:'Free — also HRDF funded version',link:'https://skillsbuild.org',platform:'IBM SkillsBuild / HRDF'},
+  {name:'Cloud Computing Fundamentals',provider:'IBM SkillsBuild',icon:'ti-cloud',iconColor:'#1F70C1',tag:'cloud',fields:['cs','cloud','it'],free:true,cost:'Free · digital badge',link:'https://skillsbuild.org',platform:'IBM SkillsBuild'},
+  {name:'Design Thinking',provider:'IBM SkillsBuild',icon:'ti-bulb',iconColor:'#1F70C1',tag:'pm',fields:['business','management','cs','any'],free:true,cost:'Free',link:'https://skillsbuild.org',platform:'IBM SkillsBuild'},
+  // ── SECURITY ──────────────────────────────────────
+  {name:'CompTIA Security+',provider:'CompTIA',icon:'ti-shield-lock',iconColor:'#C8202F',tag:'security',fields:['cs','security','it','computer science'],free:false,cost:'404 USD · HRDF subsidy available',link:'https://www.comptia.org/certifications/security',platform:'CompTIA'},
+  {name:'Certified Ethical Hacker (CEH)',provider:'EC-Council',icon:'ti-shield-check',iconColor:'#1a3a5f',tag:'security',fields:['cs','security','computer science'],free:false,cost:'950 USD · top Saudi gov security cert',link:'https://www.eccouncil.org/ceh/',platform:'EC-Council'},
+  {name:'CISSP',provider:'ISC²',icon:'ti-lock',iconColor:'#005A8E',tag:'security',fields:['cs','security','senior'],free:false,cost:'699 USD · senior security roles',link:'https://www.isc2.org/Certifications/CISSP',platform:'ISC²'},
+  // ── MANAGEMENT / PM ───────────────────────────────
+  {name:'Project Management PMP',provider:'PMI Saudi Chapter',icon:'ti-list-check',iconColor:'#1e3a5f',tag:'pm',fields:['business','management','engineering','cs','any'],free:false,cost:'Subsidized · 500 SAR via HRDF',link:'https://www.pmi.org',platform:'PMI / HRDF'},
+  {name:'Google Project Management',provider:'Google · Coursera',icon:'ti-checklist',iconColor:'#34A853',tag:'pm',fields:['business','management','cs','any'],free:true,cost:'Free via SDA',link:'https://www.coursera.org/professional-certificates/google-project-management',platform:'Coursera / SDA'},
+  {name:'TOGAF 9 Foundation',provider:'The Open Group',icon:'ti-building',iconColor:'#5a3a7a',tag:'pm',fields:['business','management','cs','it'],free:false,cost:'700 SAR · valued in government',link:'https://www.opengroup.org/togaf',platform:'The Open Group'},
+  {name:'Scrum Master (CSM)',provider:'Scrum Alliance',icon:'ti-refresh',iconColor:'#009FDA',tag:'pm',fields:['cs','business','software','management'],free:false,cost:'895 USD · high ROI in Saudi tech',link:'https://www.scrumalliance.org/get-certified/scrum-master-track/certified-scrummaster',platform:'Scrum Alliance'},
+  {name:'Design Thinking & Innovation',provider:'IDEO · Coursera',icon:'ti-bulb',iconColor:'#E84A00',tag:'pm',fields:['business','management','design','any'],free:true,cost:'Free audit',link:'https://www.coursera.org/learn/uva-darden-design-thinking-innovation',platform:'Coursera'},
+  // ── BUSINESS / FINANCE ────────────────────────────
+  {name:'CFA Level 1',provider:'CFA Institute',icon:'ti-currency-dollar',iconColor:'#1a5a3a',tag:'finance',fields:['finance','economics','business','accounting'],free:false,cost:'HRDF partial subsidy available',link:'https://www.cfainstitute.org',platform:'CFA Institute'},
+  {name:'ACCA (Accounting)',provider:'ACCA Global',icon:'ti-report-money',iconColor:'#004B87',tag:'finance',fields:['finance','accounting','business'],free:false,cost:'Subsidized via HRDF',link:'https://www.accaglobal.com',platform:'ACCA / HRDF'},
+  {name:'Financial Risk Manager (FRM)',provider:'GARP',icon:'ti-trending-up',iconColor:'#1a3a5f',tag:'finance',fields:['finance','banking','risk','business'],free:false,cost:'Top banking cert in Saudi',link:'https://www.garp.org/frm',platform:'GARP'},
+  {name:'Business Analysis',provider:'Coursera · University of Illinois',icon:'ti-chart-line',iconColor:'#13294B',tag:'finance',fields:['business','management','analytics','finance'],free:true,cost:'Free audit',link:'https://www.coursera.org/specializations/business-analysis',platform:'Coursera'},
+  {name:'Financial Markets',provider:'Yale · Coursera',icon:'ti-chart-line',iconColor:'#00356B',tag:'finance',fields:['finance','economics','business'],free:true,cost:'Free audit · taught by Robert Shiller',link:'https://www.coursera.org/learn/financial-markets-global',platform:'Coursera'},
+  // ── SAUDI GOV PROGRAMS ────────────────────────────
+  {name:'Digital Skills for All',provider:'Saudi Digital Academy',icon:'ti-school',iconColor:'#006B3F',tag:'gov',fields:['any'],free:true,cost:'Free — wide course catalogue',link:'https://www.sda.edu.sa',platform:'SDA'},
+  {name:'HRDF Professional Development',provider:'HRDF',icon:'ti-building-community',iconColor:'#1a3a5f',tag:'gov',fields:['any'],free:true,cost:'Free for Saudi nationals',link:'https://www.hrdf.org.sa',platform:'HRDF'},
+  {name:'Takamol Professional Dev',provider:'Takamol',icon:'ti-certificate',iconColor:'#734F96',tag:'gov',fields:['business','hr','management','any'],free:true,cost:'Free · Saudi HR development',link:'https://takamol.com.sa',platform:'Takamol'},
+  // ── HEALTHCARE ────────────────────────────────────
+  {name:'Healthcare Management',provider:'Johns Hopkins · Coursera',icon:'ti-heart',iconColor:'#002D72',tag:'ai',fields:['healthcare','medicine','nursing','pharmacy'],free:true,cost:'Free audit',link:'https://www.coursera.org/specializations/healthcare-management',platform:'Coursera'},
+  {name:'Health Informatics',provider:'Johns Hopkins · Coursera',icon:'ti-heart-rate-monitor',iconColor:'#002D72',tag:'ai',fields:['healthcare','cs','data'],free:true,cost:'Free audit',link:'https://www.coursera.org/specializations/health-informatics',platform:'Coursera'},
+  // ── ENGINEERING ───────────────────────────────────
+  {name:'Renewable Energy Systems',provider:'TU Delft · edX',icon:'ti-solar-panel',iconColor:'#00A6D6',tag:'cloud',fields:['engineering','renewable','energy','electrical','mechanical'],free:true,cost:'Free audit',link:'https://www.edx.org/learn/renewable-energy',platform:'edX'},
+  {name:'AutoCAD Certified User',provider:'Autodesk',icon:'ti-tool',iconColor:'#E2751B',tag:'cloud',fields:['engineering','civil','mechanical','architecture'],free:false,cost:'Widely required in Saudi construction',link:'https://www.autodesk.com/certification',platform:'Autodesk'},
+  {name:'Six Sigma Green Belt',provider:'ASQ / Coursera',icon:'ti-award',iconColor:'#006A4E',tag:'pm',fields:['engineering','operations','manufacturing','management'],free:false,cost:'HRDF subsidy available',link:'https://www.coursera.org/learn/six-sigma-principles',platform:'Coursera / HRDF'},
+  // ── MARKETING / MEDIA ─────────────────────────────
+  {name:'Google Digital Marketing',provider:'Google · Coursera',icon:'ti-brand-google',iconColor:'#4285F4',tag:'ai',fields:['marketing','media','business','communications'],free:true,cost:'Free · recognized in Saudi market',link:'https://www.coursera.org/professional-certificates/google-digital-marketing-ecommerce',platform:'Coursera'},
+  {name:'Meta Social Media Marketing',provider:'Meta · Coursera',icon:'ti-brand-meta',iconColor:'#0866FF',tag:'ai',fields:['marketing','media','communications','business'],free:true,cost:'Free audit',link:'https://www.coursera.org/professional-certificates/facebook-social-media-marketing',platform:'Coursera'},
+  {name:'Content Strategy',provider:'Northwestern · Coursera',icon:'ti-writing',iconColor:'#4E2A84',tag:'ai',fields:['marketing','media','communications','journalism'],free:true,cost:'Free audit',link:'https://www.coursera.org/specializations/content-strategy',platform:'Coursera'},
 ];
+
+// ── CERT RECOMMENDATIONS by field ──────────────────────────
+function filterCertsByPrefs(prefs){
+  const field = (prefs.field||'').toLowerCase();
+  if(!field) return;
+  // Auto-select matching certs without changing the button state
+  const matching = CERTS.filter(c =>
+    c.fields && c.fields.some(f =>
+      f === 'any' ||
+      field.includes(f) ||
+      f.includes(field.split(' ')[0])
+    )
+  );
+  // Show recommended banner
+  const certsTab = document.getElementById('tab-certs');
+  if(!certsTab) return;
+  const existing = document.getElementById('cert-rec-banner');
+  if(existing) existing.remove();
+  if(matching.length > 0){
+    const topFree = matching.filter(c=>c.free).slice(0,3);
+    certsTab.insertAdjacentHTML('afterbegin', `
+      <div id="cert-rec-banner" style="background:var(--accent-dim);border:1px solid var(--accent-border);border-radius:var(--r-sm);padding:10px 14px;margin-bottom:12px">
+        <div style="font-size:11px;font-weight:600;color:var(--accent);text-transform:uppercase;letter-spacing:.7px;margin-bottom:6px">
+          Recommended for ${prefs.field} · ${matching.length} certifications match your profile
+        </div>
+        <div style="font-size:12px;color:var(--text2)">
+          Top free picks: ${topFree.map(c=>`<strong>${c.name}</strong> (${c.platform})`).join(' · ')}
+        </div>
+      </div>
+    `);
+    // Auto-render matching certs
+    renderCertList(matching);
+    // Deselect all filter buttons
+    document.querySelectorAll('#tab-certs .fbtn').forEach(b=>b.classList.remove('on'));
+  }
+}
+
+function renderCertList(list){
+  if(!list.length){
+    document.getElementById('certs-list').innerHTML = '<div style="padding:20px;text-align:center;color:var(--text2);font-size:13px">No certifications found for this filter.</div>';
+    return;
+  }
+  document.getElementById('certs-list').innerHTML = list.map(c=>`
+    <div class="cert-item">
+      <div class="cert-icon"><i class="ti ${c.icon}" style="color:${c.iconColor}"></i></div>
+      <div style="flex:1;min-width:0">
+        <div class="cert-name">${c.name}</div>
+        <div class="cert-meta">${c.provider}</div>
+        <div style="font-size:10px;color:var(--text3);margin-top:1px">${c.platform} · ${c.cost}</div>
+        ${c.free
+          ? '<span class="cert-free">Free</span>'
+          : '<span style="font-size:10px;color:var(--amber);background:rgba(251,191,36,.08);border:1px solid rgba(251,191,36,.2);border-radius:4px;padding:1px 6px;margin-top:2px;display:inline-block">Paid</span>'
+        }
+      </div>
+      <button class="cert-btn" onclick="window.open('${c.link}','_blank')">Open <i class="ti ti-external-link" style="font-size:11px"></i></button>
+    </div>`).join('');
+}
 
 const SALARIES_FALLBACK = [
   {role:'Software Engineer',sector:'tech',entry:'10,000–14,000',mid:'16,000–22,000',senior:'24,000–35,000',demand:90},
@@ -889,15 +971,11 @@ async function loadJobs(query=''){
     allJobs = (data.jobs || []).map(j => ({...j, _serverMatch: j.match}));
     const s = data.sources || {};
     updateSrc('jooble', s.jooble);
-    updateSrc('adzuna', s.adzuna);
-    updateSrc('reed',   s.reed);
     if(data.live_count > 0) toast(`${data.live_count} live jobs · scored for your profile`, 'ok');
   } catch(e) {
     console.warn('Backend error:', e.message);
     allJobs = getFallbackJobs();
     updateSrc('jooble', 'no_key');
-    updateSrc('adzuna', 'no_key');
-    updateSrc('reed',   'no_key');
   }
   renderJobs();
 }
@@ -1227,26 +1305,25 @@ function renderPromos(){
 function filterCerts(f, btn){
   document.querySelectorAll('#tab-certs .fbtn').forEach(b=>b.classList.remove('on'));
   btn.classList.add('on');
+  // Remove recommendation banner when manually filtering
+  const banner = document.getElementById('cert-rec-banner');
+  if(banner) banner.remove();
+  const p = getPrefs();
+  const field = (p.field||'').toLowerCase();
   let list;
-  if(f==='all')  list = CERTS;
-  else if(f==='free') list = CERTS.filter(c=>c.free);
-  else list = CERTS.filter(c=>c.tag===f);
-
-  if(!list.length){
-    document.getElementById('certs-list').innerHTML = '<div style="padding:20px;text-align:center;color:var(--text2);font-size:13px">No certifications in this category yet.</div>';
-    return;
+  if(f==='all' && field){
+    // All + has field = show matching certs first, then rest
+    const matching = CERTS.filter(c=>c.fields&&c.fields.some(x=>x==='any'||field.includes(x)||x.includes(field.split(' ')[0])));
+    const rest = CERTS.filter(c=>!matching.includes(c));
+    list = [...matching, ...rest];
+  } else if(f==='all'){
+    list = CERTS;
+  } else if(f==='free'){
+    list = CERTS.filter(c=>c.free);
+  } else {
+    list = CERTS.filter(c=>c.tag===f);
   }
-
-  document.getElementById('certs-list').innerHTML = list.map(c=>`
-    <div class="cert-item">
-      <div class="cert-icon"><i class="ti ${c.icon}" style="color:${c.iconColor}"></i></div>
-      <div style="flex:1;min-width:0">
-        <div class="cert-name">${c.name}</div>
-        <div class="cert-meta">${c.provider} · ${c.cost}</div>
-        ${c.free?'<span class="cert-free">Free</span>':'<span style="font-size:10px;color:var(--amber);background:rgba(251,191,36,.08);border:1px solid rgba(251,191,36,.2);border-radius:4px;padding:1px 6px;margin-top:2px;display:inline-block">Paid</span>'}
-      </div>
-      <button class="cert-btn" onclick="window.open('${c.link}','_blank')">View <i class="ti ti-external-link" style="font-size:11px"></i></button>
-    </div>`).join('');
+  renderCertList(list);
 }
 
 /* ══════════════════════════
@@ -1393,8 +1470,15 @@ function savePrefs(){
   const cv = document.getElementById('cv-text')?.value.trim();
   if(cv && cv.length > 50) localStorage.setItem('h_cv', cv);
   closeDrawer(); applyPrefs();
-  toast('Preferences saved — they will be remembered next time you visit','ok');
+  toast('Preferences saved — jobs and certifications updated for your profile','ok');
+  // Reload jobs with new prefs
   loadJobs(`${f||'tech'} jobs ${c||'Saudi Arabia'}`);
+  // Re-filter certs for new field
+  const newPrefs = getPrefs();
+  filterCertsByPrefs(newPrefs);
+  // Update chat context message
+  const chatIntro = document.getElementById('chat-msgs');
+  if(chatIntro) chatIntro.innerHTML = `<div class="bubble ai">مرحباً${newPrefs.name ? ' ' + newPrefs.name : ''}. I know you're ${newPrefs.level||'a professional'} in ${newPrefs.field||'your field'} based in ${newPrefs.city||'Saudi Arabia'}. Ask me about jobs, certifications, salaries, or your career roadmap — I'll tailor everything to your profile.</div>`;
 }
 function applyPrefs(){
   const p=getPrefs();
@@ -1451,12 +1535,17 @@ function clearPrefs(){
 renderMobileTrends();
 loadSalaries();
 applyPrefs();
-filterCerts('all', document.querySelector('#tab-certs .fbtn') || {classList:{add:()=>{},remove:()=>{}}});
 
-// Boot jobs
+// Boot — load jobs and certs based on saved prefs
 const prefs = getPrefs();
 const bootQuery = prefs.field ? `${prefs.field} jobs ${prefs.city||'Saudi Arabia'}` : 'tech jobs saudi arabia';
 loadJobs(bootQuery);
+
+if(prefs.field){
+  filterCertsByPrefs(prefs);
+} else {
+  filterCerts('all', document.querySelector('#tab-certs .fbtn') || {classList:{add:()=>{},remove:()=>{}}});
+}
 
 // Check API health and show version
 fetch(`${API}/api/health`).then(r=>r.json()).then(d=>{
@@ -1524,11 +1613,16 @@ async function loadRoadmap(){
     });
     if(!r.ok) throw new Error(`HTTP ${r.status}`);
     const d = await r.json();
-    if(d.error){
+    if(d.error && !d.months){
       container.innerHTML = `<div class="card" style="color:var(--red);font-size:13px;padding:16px">${d.error}</div>`;
       return;
     }
-    renderRoadmap(d.months || []);
+    const months = d.months || [];
+    // Show source note
+    if(d.source === 'template'){
+      container.insertAdjacentHTML('beforebegin', `<div style="font-size:11px;color:var(--text3);margin-bottom:8px;padding:6px 10px;background:var(--bg3);border-radius:var(--r-sm)">Pre-built roadmap for ${d.field} · tailored to Saudi market. Generating AI version may take a moment.</div>`);
+    }
+    renderRoadmap(months);
   } catch(e){
     console.error('Roadmap error:', e);
     // Never show empty — render a generic roadmap
@@ -1551,21 +1645,35 @@ async function loadRoadmap(){
 
 function renderRoadmap(months){
   const container = document.getElementById('roadmap-container');
-  if(!months.length){ container.innerHTML = '<div class="card" style="color:var(--text2);font-size:13px;padding:20px">No roadmap data — try again.</div>'; return; }
-
-  container.innerHTML = months.map(m => `
-    <div style="display:flex;gap:14px;margin-bottom:14px">
+  if(!months || !months.length){
+    container.innerHTML = '<div class="card" style="color:var(--text2);font-size:13px;padding:20px;text-align:center">No roadmap data — enter a goal above and try again.</div>';
+    return;
+  }
+  // Quarter labels
+  const quarters = {1:'Q1 — Foundation',4:'Q2 — Build',7:'Q3 — Apply',10:'Q4 — Land the role'};
+  let html = '';
+  months.forEach((m, idx) => {
+    if(quarters[m.month]){
+      html += `<div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:1px;color:var(--accent);margin:${idx===0?'0':'18px'} 0 10px;padding-left:50px">${quarters[m.month]}</div>`;
+    }
+    html += `
+    <div style="display:flex;gap:14px;margin-bottom:12px">
       <div style="display:flex;flex-direction:column;align-items:center;flex-shrink:0">
         <div style="width:36px;height:36px;border-radius:50%;background:var(--accent-dim);border:1px solid var(--accent-border);display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:var(--accent)">${m.month}</div>
-        ${m.month < months.length ? '<div style="width:1px;flex:1;background:var(--border);margin-top:4px;margin-bottom:-4px"></div>' : ''}
+        ${idx < months.length-1 ? '<div style="width:1px;flex:1;background:var(--border);margin-top:4px;min-height:20px"></div>' : ''}
       </div>
-      <div style="flex:1;padding-bottom:14px">
-        <div style="font-size:13px;font-weight:600;color:var(--text);margin-bottom:6px">${m.title}</div>
-        ${(m.actions||[]).map(a=>`<div style="font-size:12px;color:var(--text2);padding:4px 0;display:flex;gap:8px;align-items:flex-start"><span style="color:var(--accent);flex-shrink:0">→</span>${a}</div>`).join('')}
-        ${m.milestone ? `<div style="font-size:11px;color:var(--green);margin-top:6px;padding:5px 10px;background:rgba(74,222,128,.06);border-radius:5px;border:1px solid rgba(74,222,128,.15)">${m.milestone}</div>` : ''}
-        ${(m.resources||[]).map(r=>`<div style="font-size:10px;color:var(--text3);margin-top:3px"><i class="ti ti-link" style="font-size:11px"></i> ${r}</div>`).join('')}
+      <div style="flex:1;padding-bottom:12px;min-width:0">
+        <div style="font-size:13px;font-weight:600;color:var(--text);margin-bottom:7px">${m.title}</div>
+        ${(m.actions||[]).map(a=>`
+          <div style="font-size:12px;color:var(--text2);padding:4px 0 4px 0;display:flex;gap:8px;align-items:flex-start;line-height:1.5">
+            <span style="color:var(--accent);flex-shrink:0;font-weight:600">→</span>${a}
+          </div>`).join('')}
+        ${m.milestone ? `<div style="font-size:11px;color:var(--green);margin-top:7px;padding:6px 10px;background:rgba(74,222,128,.06);border-radius:5px;border:1px solid rgba(74,222,128,.15);line-height:1.5"><strong>Milestone:</strong> ${m.milestone}</div>` : ''}
+        ${(m.resources||[]).length ? `<div style="margin-top:5px">${(m.resources||[]).map(r=>`<span style="font-size:10px;color:var(--text3);margin-right:10px"><i class="ti ti-link" style="font-size:10px"></i> ${r}</span>`).join('')}</div>` : ''}
       </div>
-    </div>`).join('');
+    </div>`;
+  });
+  container.innerHTML = html;
 }
 
 /* ══════════════════════════════════════
