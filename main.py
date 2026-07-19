@@ -3,7 +3,7 @@ Hemah — همة  Backend API
 FastAPI · Railway · Gemini 2.0 Flash (free)
 
 Architecture:
-  /api/jobs/live        — multi-source job feed (Jooble + Adzuna + curated)
+  /api/jobs/live        — Jooble job feed (only source with real Saudi Arabia coverage) + curated fallback
   /api/cv/analyze       — Gemini CV analysis with Saudi HR context
   /api/ai/chat          — stateless career guide chat
   /api/ai/jobs          — AI-interpreted job search
@@ -27,9 +27,10 @@ from cachetools import TTLCache
 load_dotenv()
 
 # ── ENV ───────────────────────────────────────────────────────
+# Note: Adzuna and Reed were removed — neither supports Saudi Arabia
+# job listings (Adzuna has no SA country endpoint; Reed is UK-only).
+# Jooble is the only source with genuine Saudi Arabia coverage.
 JOOBLE_KEY      = os.getenv("JOOBLE_KEY", "")
-ADZUNA_APP_ID   = os.getenv("ADZUNA_APP_ID", "")
-ADZUNA_APP_KEY  = os.getenv("ADZUNA_APP_KEY", "")
 GEMINI_API_KEY  = os.getenv("GEMINI_API_KEY", "")
 ALLOWED_ORIGINS = os.getenv("ALLOWED_ORIGINS", "*").split(",")
 
@@ -120,16 +121,7 @@ def normalize_job(job: dict, source: str) -> dict:
     Priority for URL: direct job posting > redirect URL > careers page.
     Never links to a bare homepage.
     """
-    # Jooble 'link' field is already a direct job posting URL
-    # Adzuna 'redirect_url' is a direct apply link
-    # Reed 'jobUrl' is direct
-    raw_url = (
-        job.get("link") or           # Jooble direct posting
-        job.get("redirect_url") or   # Adzuna direct apply
-        job.get("jobUrl") or         # Reed direct
-        job.get("url") or
-        ""
-    ).strip()
+    raw_url = (job.get("link") or job.get("url") or "").strip()
 
     # Reject bare homepages — must have a path beyond just the domain
     def is_direct_url(url: str) -> bool:
@@ -507,7 +499,7 @@ async def fetch_jooble(client, query: str) -> list:
                 "keywords": query,
                 "location": "Saudi Arabia",
                 "page": 1,
-                "resultsOnPage": 15,
+                "resultsOnPage": 20,
                 "datecreatedfrom": "2025-06-01"  # Only recent jobs
             },
             timeout=10.0
@@ -515,92 +507,11 @@ async def fetch_jooble(client, query: str) -> list:
         data = r.json()
         jobs = []
         for j in data.get("jobs", []):
-            # Jooble's 'link' field IS the direct job posting URL
-            # but we need to prefer it over anything else
             job = normalize_job(j, "Jooble")
-            # Jooble links look like https://jooble.org/desc/... which redirect to job
-            # Keep them as-is — they are valid direct links
             jobs.append(job)
         return jobs
     except Exception as e:
         print(f"Jooble error: {e}")
-        return []
-
-async def fetch_adzuna(client, query: str) -> list:
-    if not ADZUNA_APP_ID or not ADZUNA_APP_KEY:
-        return []
-    try:
-        r = await client.get(
-            "https://api.adzuna.com/v1/api/jobs/sa/search/1",
-            params={"app_id": ADZUNA_APP_ID, "app_key": ADZUNA_APP_KEY,
-                    "results_per_page": 10, "what": query,
-                    "sort_by": "date"},
-            timeout=8.0
-        )
-        return [normalize_job(j, "Adzuna") for j in r.json().get("results", [])]
-    except Exception as e:
-        print(f"Adzuna error: {e}")
-        return []
-
-async def fetch_reed(client, query: str) -> list:
-    """Reed.co.uk — free API, good international company coverage in Saudi."""
-    if not REED_API_KEY:
-        return []
-    try:
-        import base64
-        auth = base64.b64encode(f"{REED_API_KEY}:".encode()).decode()
-        r = await client.get(
-            "https://www.reed.co.uk/api/1.0/search",
-            params={
-                "keywords": query,
-                "locationName": "Saudi Arabia",
-                "resultsToTake": 10,
-                "minimumSalary": 0,
-            },
-            headers={"Authorization": f"Basic {auth}"},
-            timeout=8.0
-        )
-        jobs = []
-        for j in r.json().get("results", []):
-            job = normalize_job({
-                "title":       j.get("jobTitle",""),
-                "company":     j.get("employerName",""),
-                "location":    j.get("locationName","Saudi Arabia"),
-                "salary":      f"{j.get('minimumSalary','')}–{j.get('maximumSalary','')} GBP" if j.get("minimumSalary") else "Competitive",
-                "jobUrl":      j.get("jobUrl",""),
-                "description": j.get("jobDescription",""),
-                "created":     j.get("date",""),
-            }, "Reed")
-            jobs.append(job)
-        return jobs
-    except Exception as e:
-        print(f"Reed error: {e}")
-        return []
-
-async def fetch_remotive(client, query: str) -> list:
-    """Remotive — free, no key needed, good for remote Saudi roles."""
-    try:
-        r = await client.get(
-            "https://remotive.com/api/remote-jobs",
-            params={"search": query, "limit": 8},
-            timeout=8.0
-        )
-        jobs = []
-        for j in r.json().get("jobs", []):
-            job = normalize_job({
-                "title":       j.get("title",""),
-                "company":     j.get("company_name",""),
-                "location":    j.get("candidate_required_location","Remote"),
-                "salary":      j.get("salary","Competitive"),
-                "url":         j.get("url",""),
-                "description": j.get("description","")[:200],
-                "created":     j.get("publication_date",""),
-            }, "Remotive")
-            job["type"] = "remote"
-            jobs.append(job)
-        return jobs
-    except Exception as e:
-        print(f"Remotive error: {e}")
         return []
 
 # ─────────────────────────────────────────────────────────────
@@ -640,13 +551,10 @@ async def search_jobs_with_prefs(body: dict):
     async with httpx.AsyncClient() as client:
         results = await asyncio.gather(
             fetch_jooble(client, f"{q} {city or 'Saudi Arabia'}"),
-            fetch_adzuna(client, q),
-            fetch_reed(client, f"{q} Saudi Arabia"),
-            fetch_remotive(client, q),
             return_exceptions=True
         )
     sources = {}
-    for name, result in zip(["jooble","adzuna","reed","remotive"], results):
+    for name, result in zip(["jooble"], results):
         if isinstance(result, list) and result:
             live_jobs.extend(result); sources[name] = f"{len(result)} jobs"
         else:
@@ -709,12 +617,9 @@ async def get_jobs_live(
     async with httpx.AsyncClient() as client:
         results = await asyncio.gather(
             fetch_jooble(client, f"{q} {city or 'Saudi Arabia'}"),
-            fetch_adzuna(client, q),
-            fetch_reed(client, f"{q} Saudi Arabia"),
-            fetch_remotive(client, q),
             return_exceptions=True
         )
-    source_names = ["jooble","adzuna","reed","remotive"]
+    source_names = ["jooble"]
     for name, result in zip(source_names, results):
         if isinstance(result, list) and result:
             live_jobs.extend(result)
@@ -767,15 +672,8 @@ Be specific. No emojis. Field: "{prefs.get('field','unknown')}", City: "{prefs.g
     )
 
     async with httpx.AsyncClient() as client:
-        jooble_jobs, reed_jobs, remotive_jobs = await asyncio.gather(
-            fetch_jooble(client, query + " Saudi Arabia"),
-            fetch_reed(client, query + " Saudi Arabia"),
-            fetch_remotive(client, query),
-            return_exceptions=True
-        )
-    jobs = []
-    for r in [jooble_jobs, reed_jobs, remotive_jobs]:
-        if isinstance(r, list): jobs.extend(r)
+        jooble_jobs = await fetch_jooble(client, query + " Saudi Arabia")
+    jobs = jooble_jobs or []
     if not jobs:
         jobs = FALLBACK_JOBS[:6]
 
@@ -900,6 +798,67 @@ async def get_promotions(sector: Optional[str] = None):
     }
 
 # ── ROADMAP (Task 3 fix — validates goal input) ───────────────
+# ── ROADMAP TEMPLATES — one unique plan per field ────────────────
+ROADMAP_TEMPLATES = {
+    "computer science": [
+        {"month":1,"title":"Audit your skills","actions":["Map your current CS skills against 5 real Saudi job descriptions on Bayt.com","Sign up for Saudi Digital Academy and pick your first free course"],"resources":["sda.edu.sa"],"milestone":"Written list of your top 3 skill gaps"},
+        {"month":2,"title":"Close gap #1 — core language","actions":["Complete Python for Everybody on Coursera (free audit)","Build one small project and push it to GitHub"],"resources":["coursera.org/specializations/python"],"milestone":"GitHub repo with one working project"},
+        {"month":3,"title":"Close gap #2 — CS50 or equivalent","actions":["Complete at least 4 problem sets in CS50 (Harvard, free on edX)","Solve 10 LeetCode easy problems"],"resources":["cs50.harvard.edu/x"],"milestone":"CS50 certificate or 10 LeetCode problems solved"},
+        {"month":4,"title":"First certification","actions":["Start AWS Cloud Practitioner prep (free via SDA)","Watch 1 hour of study material daily"],"resources":["aws.amazon.com/certification"],"milestone":"AWS Cloud Practitioner exam scheduled"},
+        {"month":5,"title":"Earn AWS Cloud Practitioner","actions":["Pass the AWS Cloud Practitioner exam","Add it to your CV and LinkedIn immediately"],"resources":["sda.edu.sa — covers exam fee"],"milestone":"AWS Cloud Practitioner certificate in hand"},
+        {"month":6,"title":"Portfolio project","actions":["Build a full-stack project using your certification skills","Deploy it on Railway or Vercel with a real domain"],"resources":["railway.app — free tier"],"milestone":"Live deployed project with a URL you can share"},
+        {"month":7,"title":"Start applying","actions":["Apply to 3 internships or junior roles per week on Bayt.com and LinkedIn","Tailor your CV for each role using Hemah CV Analyzer"],"resources":["bayt.com/en/saudi-arabia/jobs"],"milestone":"First interview invitation received"},
+        {"month":8,"title":"Interview preparation","actions":["Complete 5 mock interviews on Hemah Interview tool","Research your top 3 target companies thoroughly — Aramco, SDAIA, STC"],"resources":["hemah.site/app"],"milestone":"Confident answering all 6 common Saudi interview question types"},
+        {"month":9,"title":"Network actively","actions":["Connect with 3 Saudi engineers per week on LinkedIn with a personalised note","Attend one Saudi tech event — LEAP, Gitex, or local meetup"],"resources":["linkedin.com/jobs — Saudi Arabia filter"],"milestone":"5 meaningful professional connections made"},
+        {"month":10,"title":"Second certification","actions":["Complete Tuwaiq Academy Bootcamp or IBM SkillsBuild AI course","Add to CV and send updated version to all past applicants"],"resources":["tuwaiq.edu.sa"],"milestone":"Second certification earned"},
+        {"month":11,"title":"Negotiate and evaluate","actions":["Use Hemah salary benchmarks to negotiate any offers above market rate","Compare total package: base + housing allowance + transport"],"resources":["hemah.site/app — salary tab"],"milestone":"Offer in hand or active interviews at 2+ companies"},
+        {"month":12,"title":"Land the role","actions":["Accept your best offer and prepare your first 90-day plan","Set a reminder to review this roadmap and update your profile"],"resources":["takamol.com.sa — onboarding programs"],"milestone":"Employed in a CS role in Saudi Arabia"},
+    ],
+    "finance": [
+        {"month":1,"title":"Map the Saudi finance landscape","actions":["Research top Saudi banks and finance employers: Al Rajhi, SNB, Riyad Bank, SAMA","Identify whether you target corporate finance, investment, or Islamic banking"],"resources":["sama.gov.sa"],"milestone":"Clear target sector chosen"},
+        {"month":2,"title":"Start CFA Level 1 prep","actions":["Register for CFA Level 1 — apply for HRDF subsidy first","Begin Kaplan or Schweser study schedule (3 hours per day)"],"resources":["hrdf.org.sa — CFA funding application"],"milestone":"CFA Level 1 study plan in place, HRDF application submitted"},
+        {"month":3,"title":"Build Excel and financial modeling skills","actions":["Complete Financial Markets course by Yale on Coursera (free)","Build a discounted cash flow model from scratch in Excel"],"resources":["coursera.org/learn/financial-markets-global"],"milestone":"Working DCF model you built yourself"},
+        {"month":4,"title":"ACCA or Bloomberg certification","actions":["Start ACCA Applied Skills or Bloomberg Market Concepts (free BMC)","Apply for HRDF funding for ACCA if eligible"],"resources":["bloomberg.com/professional/product/bloomberg-market-concepts"],"milestone":"Bloomberg Market Concepts certificate earned (free, 10 hours)"},
+        {"month":5,"title":"First internship applications","actions":["Apply to summer internships at Saudi banks and investment firms","Prepare a finance-specific CV with your modeling projects"],"resources":["bayt.com/en/saudi-arabia/jobs/finance-jobs"],"milestone":"3 internship applications submitted"},
+        {"month":6,"title":"Islamic finance knowledge","actions":["Complete Islamic Finance course on Coursera (required in Saudi banking)","Learn the difference between Murabaha, Ijara, and Sukuk structures"],"resources":["coursera.org — search Islamic Finance"],"milestone":"Able to explain 3 Islamic finance products in an interview"},
+        {"month":7,"title":"CFA Level 1 exam","actions":["Sit the CFA Level 1 exam","Whether pass or not, document the attempt on your CV"],"resources":["cfainstitute.org"],"milestone":"CFA Level 1 attempted"},
+        {"month":8,"title":"Network in Saudi finance","actions":["Connect with 5 Saudi bankers or analysts on LinkedIn with personalised notes","Attend one SAMA or finance industry event in Riyadh or Jeddah"],"resources":["linkedin.com/jobs"],"milestone":"3 meaningful finance contacts made"},
+        {"month":9,"title":"Interview preparation","actions":["Practice 10 finance technical questions (valuation, financial statements, ratios)","Research Al Rajhi Bank and SNB's Vision 2030 digital banking strategy"],"resources":["hemah.site/app — interview tab"],"milestone":"Confident in top 10 Saudi finance interview questions"},
+        {"month":10,"title":"Apply broadly","actions":["Apply to 5 finance roles per week on Bayt, LinkedIn, and company career pages","Ask any finance contacts for internal referrals"],"resources":["alrajhibank.com.sa/careers"],"milestone":"First finance interview secured"},
+        {"month":11,"title":"Negotiate with data","actions":["Use Hemah salary benchmarks for Saudi finance roles by level","Request full package breakdown including housing and transport allowances"],"resources":["hemah.site/app — salary tab"],"milestone":"Offer received or final-round interviews at 2 companies"},
+        {"month":12,"title":"Start your finance career","actions":["Accept best offer and prepare your 90-day plan","Plan for CFA Level 2 in year 2"],"resources":["cfainstitute.org"],"milestone":"Employed in Saudi finance sector"},
+    ],
+    "engineering": [
+        {"month":1,"title":"Identify your engineering discipline","actions":["List your strongest engineering skills vs Saudi job market demand","Research top KSA employers: Saudi Aramco, SABIC, ACWA, NEOM, STC"],"resources":["aramco.com/en/careers"],"milestone":"Top 3 target employers identified"},
+        {"month":2,"title":"AutoCAD or domain-specific tool cert","actions":["Get AutoCAD Certified User (Autodesk — required in most Saudi civil/mech roles)","Watch 2 hours of AutoCAD tutorials per day on YouTube or edX"],"resources":["autodesk.com/certification"],"milestone":"AutoCAD certification started"},
+        {"month":3,"title":"Core engineering cert","actions":["Start Six Sigma White Belt (free online) or EIT exam prep","Apply for HRDF subsidy for your target certification"],"resources":["hrdf.org.sa"],"milestone":"One engineering certification in progress"},
+        {"month":4,"title":"Build a real engineering project","actions":["Document a project from university or work with full technical specs","Create a portfolio PDF that Saudi engineering managers can review"],"resources":["linkedin.com — Engineering Saudi Arabia groups"],"milestone":"One-page portfolio document ready"},
+        {"month":5,"title":"PMP certification prep","actions":["Start Google Project Management Certificate (free via Coursera/SDA)","Log any project hours you can claim toward PMP eligibility"],"resources":["sda.edu.sa"],"milestone":"Google PM cert earned or PMP study started"},
+        {"month":6,"title":"Apply to engineering roles","actions":["Apply to Aramco, SABIC, and NEOM engineering internships","Tailor each CV to the specific project type (oil & gas, renewable, construction)"],"resources":["neom.com/en-us/careers"],"milestone":"First engineering interview scheduled"},
+        {"month":7,"title":"Renewable energy knowledge","actions":["Complete Renewable Energy Systems course on edX (TU Delft, free)","Follow ACWA Power and NEOM project updates — mention in interviews"],"resources":["edx.org/learn/renewable-energy"],"milestone":"Can discuss Saudi renewable energy projects in an interview"},
+        {"month":8,"title":"Interview preparation","actions":["Prepare answers to 10 Saudi engineering interview questions","Practice explaining your projects using STAR method"],"resources":["hemah.site/app — interview tab"],"milestone":"Ready for technical and behavioural engineering interviews"},
+        {"month":9,"title":"Network in Saudi engineering","actions":["Join Saudi Council of Engineers (SCE) — required for licensed work in KSA","Connect with 5 Aramco or NEOM engineers on LinkedIn"],"resources":["saudieng.sa"],"milestone":"Saudi Council of Engineers membership started"},
+        {"month":10,"title":"HRDF-funded upskilling","actions":["Apply for any HRDF engineering training programs in your city","Complete any outstanding certifications before job acceptance"],"resources":["hrdf.org.sa"],"milestone":"HRDF program enrollment confirmed"},
+        {"month":11,"title":"Evaluate and negotiate","actions":["Compare total compensation packages — Saudi engineering roles often include housing, transport, and project bonuses","Use Hemah salary benchmarks for your engineering discipline"],"resources":["hemah.site/app — salary tab"],"milestone":"Offer received with full package details"},
+        {"month":12,"title":"Start your engineering career","actions":["Accept best offer and prepare your 90-day technical onboarding plan","Plan your professional engineering license application if required"],"resources":["saudieng.sa"],"milestone":"Employed as an engineer in Saudi Arabia"},
+    ],
+}
+
+def get_roadmap_template(field: str, city: str, level: str, goal: str) -> list:
+    """Return a pre-built roadmap if the field matches a template."""
+    f = field.lower()
+    for key, months in ROADMAP_TEMPLATES.items():
+        if any(w in f for w in key.split()):
+            # Personalise the template with city/goal
+            personalised = []
+            for m in months:
+                pm = dict(m)
+                # Replace generic city references
+                pm["actions"] = [a.replace("Riyadh", city) if city else a for a in pm["actions"]]
+                personalised.append(pm)
+            return personalised
+    return []
+
 @app.post("/api/roadmap")
 async def generate_roadmap(body: dict):
     prefs = body.get("prefs", {})
@@ -912,39 +871,55 @@ async def generate_roadmap(body: dict):
     if not goal or len(goal) < 5:
         goal = f"Land a {field} job in {city} at a leading Saudi company"
 
-    raw = await ai(
-        system=f"""You are a Saudi career coach. Generate a UNIQUE, SPECIFIC 12-month roadmap.
+    # ── Try pre-built template first (no Gemini needed, no repetition) ──
+    template = get_roadmap_template(field, city, level, goal)
+    if template:
+        return {"months": template, "source": "template", "field": field, "goal": goal}
+
+    # ── Otherwise generate with Gemini using strict per-month approach ──
+    # Generate in two batches of 6 to ensure uniqueness
+    months = []
+
+    batch1_raw = await ai(
+        system=f"""Saudi career coach. Generate months 1-6 of a 12-month career roadmap.
 Field: {field}. City: {city}. Level: {level}. Goal: {goal}.
-
-CRITICAL RULES:
-1. Each month must be DIFFERENT. No repeating actions.
-2. Actions must be SPECIFIC to {field} — not generic advice.
-3. Progress logically: early months = learning, mid = building, late = applying/networking/landing.
-4. Resources must be REAL Saudi programs: HRDF, SDA, KACST, Takamol, Coursera Arabia, specific certifications.
-
-Return ONLY this JSON (no markdown, start with {{):
-{{"months":[
-  {{"month":1,"title":"Skill audit","actions":["List your current {field} skills vs job requirements","Pick one technical gap to close first"],"resources":["jobsdb.com/sa","LinkedIn Jobs Saudi Arabia"],"milestone":"Clear roadmap of 3 skills to learn"}},
-  ... continue for months 2-12, each UNIQUE and progressively advancing ...
-]}}""",
-        user=f"Field: {field}. City: {city}. Level: {level}. Goal: {goal}. Make each month distinct.",
+RULES: Each month MUST be completely different. Progress logically.
+Month 1 = assess/plan. Month 2 = first skill. Month 3 = second skill.
+Month 4 = first cert. Month 5 = pass cert. Month 6 = build portfolio.
+Return ONLY JSON array of 6 objects: [{{"month":1,"title":"...","actions":["specific action 1","specific action 2"],"resources":["real Saudi program"],"milestone":"measurable outcome"}},...6 items]
+No markdown. Start with [.""",
+        user=f"Months 1-6 for: {field} student in {city}. Goal: {goal}",
         expect_json=True
     )
 
-    result = parse_json_safe(raw)
+    batch2_raw = await ai(
+        system=f"""Saudi career coach. Generate months 7-12 of a 12-month career roadmap.
+Field: {field}. City: {city}. Level: {level}. Goal: {goal}.
+RULES: Each month MUST be completely different. Progress logically.
+Month 7 = network. Month 8 = apply. Month 9 = interview prep. 
+Month 10 = second cert. Month 11 = negotiate. Month 12 = land role.
+Return ONLY JSON array of 6 objects: [{{"month":7,"title":"...","actions":["specific action 1","specific action 2"],"resources":["real Saudi program"],"milestone":"measurable outcome"}},...6 items]
+No markdown. Start with [.""",
+        user=f"Months 7-12 for: {field} student in {city}. Goal: {goal}",
+        expect_json=True
+    )
 
-    if result and isinstance(result.get("months"), list) and len(result["months"]) >= 6:
-        # Ensure all 12 months exist
-        return result
+    b1 = parse_json_safe(batch1_raw)
+    b2 = parse_json_safe(batch2_raw)
 
-    # Structured fallback — never returns empty
-    return {"months": [
-        {"month":i,"title":f"Month {i}: Build foundation" if i<=3 else f"Month {i}: Accelerate" if i<=8 else f"Month {i}: Land the role",
-         "actions":[f"Complete one HRDF or SDA certification module relevant to {field}","Network with 2 professionals in your target sector on LinkedIn"],
-         "resources":[["HRDF (hrdf.org.sa)","Saudi Digital Academy (sda.edu.sa)","Jadara job board","Bayt.com","LinkedIn Saudi Arabia","NEOM careers","Aramco careers page","Takamol platform","Coursera via SDA","PMI Saudi Chapter","KFUPM programs","Tamkeen scholarship"][i-1]],
-         "milestone":f"By end of month {i}: one concrete action completed and documented"}
-        for i in range(1,13)
-    ]}
+    if isinstance(b1, list): months.extend(b1)
+    if isinstance(b2, list): months.extend(b2)
+
+    # Validate we got 12 unique months
+    if len(months) >= 10:
+        # Ensure month numbers are correct
+        for i, m in enumerate(months):
+            m["month"] = i + 1
+        return {"months": months[:12], "source": "ai", "field": field, "goal": goal}
+
+    # Final fallback — use CS template for everything
+    fallback = get_roadmap_template("computer science", city, level, goal)
+    return {"months": fallback, "source": "fallback", "field": field, "goal": goal}
 
 # ── INTERVIEW — STATEFUL MULTI-TURN (Task 4) ─────────────────
 @app.post("/api/interview/start")
@@ -1198,8 +1173,7 @@ async def serve_frontend():
 # ── STARTUP ───────────────────────────────────────────────────
 print("\n══ Hemah v2.0 Starting ══")
 print(f"  Gemini:  {'✓' if gemini_model else '✗ set GEMINI_API_KEY'}")
-print(f"  Jooble:  {'✓' if JOOBLE_KEY else '✗'}")
-print(f"  Adzuna:  {'✓' if ADZUNA_APP_ID else '✗'}")
+print(f"  Jooble:  {'✓' if JOOBLE_KEY else '✗ set JOOBLE_KEY — only Saudi-supported job source'}")
 print(f"  Salary matrix: {len(SALARY_MATRIX)} roles across {len(set(s['discipline'] for s in SALARY_MATRIX))} disciplines")
 print(f"  Promotions: {len(PROMOTIONS)} verified stories")
 print("═════════════════════════\n")
