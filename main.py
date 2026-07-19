@@ -157,51 +157,70 @@ def normalize_job(job: dict, source: str) -> dict:
 
 # ── GEMINI CALL ───────────────────────────────────────────────
 # Chat response cache — prevents hitting rate limits on repeated questions
-_chat_cache: TTLCache = TTLCache(maxsize=50, ttl=300)
+_chat_cache: TTLCache = TTLCache(maxsize=200, ttl=600)
+
+# ── GLOBAL RATE LIMITER ──────────────────────────────────────
+# Gemini free tier allows ~15 requests/minute. Multiple endpoints
+# calling ai() concurrently (roadmap's 2 batches, job search +
+# interpretation, etc.) can burst past that. Serialize all Gemini
+# calls through one semaphore with a minimum spacing between them.
+_gemini_semaphore = asyncio.Semaphore(1)
+_last_gemini_call = 0.0
+_MIN_GEMINI_INTERVAL = 4.2  # seconds — keeps us under 15 req/min even under load
 
 async def ai(system: str, user: str, expect_json=False, max_retries=2) -> str:
     """
-    Resilient Gemini wrapper with caching, retries, and rate limit handling.
+    Resilient Gemini wrapper with caching, global rate limiting, and retries.
     """
+    global _last_gemini_call
+
     if not gemini_model:
         return '{"error":"no_ai"}' if expect_json else "AI not configured — set GEMINI_API_KEY in Railway."
 
-    # Cache non-JSON responses to reduce rate limit hits
-    cache_k = hashlib.md5((system[:100]+user[:100]).encode()).hexdigest()
-    if not expect_json and cache_k in _chat_cache:
+    # Cache ALL responses (both text and JSON) — identical requests within
+    # the TTL window are served from cache instead of hitting Gemini again.
+    cache_k = hashlib.md5((system[:150]+user[:150]+str(expect_json)).encode()).hexdigest()
+    if cache_k in _chat_cache:
         return _chat_cache[cache_k]
 
     prompt = f"{system}\n\nUser:\n{user}"
 
-    for attempt in range(max_retries + 1):
-        try:
-            result = await asyncio.to_thread(gemini_model.generate_content, prompt)
-            text = result.text.strip()
-            text = re.sub(r'^```(?:json)?\s*', '', text, flags=re.MULTILINE)
-            text = re.sub(r'\s*```\s*$', '', text, flags=re.MULTILINE)
-            text = text.strip()
-            if not expect_json:
+    async with _gemini_semaphore:
+        # Enforce minimum spacing between consecutive Gemini calls
+        now = asyncio.get_event_loop().time()
+        wait = _MIN_GEMINI_INTERVAL - (now - _last_gemini_call)
+        if wait > 0:
+            await asyncio.sleep(wait)
+
+        for attempt in range(max_retries + 1):
+            try:
+                result = await asyncio.to_thread(gemini_model.generate_content, prompt)
+                _last_gemini_call = asyncio.get_event_loop().time()
+                text = result.text.strip()
+                text = re.sub(r'^```(?:json)?\s*', '', text, flags=re.MULTILINE)
+                text = re.sub(r'\s*```\s*$', '', text, flags=re.MULTILINE)
+                text = text.strip()
                 _chat_cache[cache_k] = text
-            return text
-        except Exception as e:
-            err = str(e)
-            print(f"Gemini attempt {attempt+1}: {err[:120]}")
-            if attempt < max_retries and any(x in err for x in ["500","503","timeout"]):
-                await asyncio.sleep(2 ** attempt)  # exponential backoff
-                continue
-            if "429" in err or "quota" in err.lower() or "rate" in err.lower():
-                # Wait and retry once on rate limit
-                if attempt < max_retries:
-                    await asyncio.sleep(5)
+                return text
+            except Exception as e:
+                _last_gemini_call = asyncio.get_event_loop().time()
+                err = str(e)
+                print(f"Gemini attempt {attempt+1}: {err[:120]}")
+                if attempt < max_retries and any(x in err for x in ["500","503","timeout"]):
+                    await asyncio.sleep(2 ** attempt)
                     continue
-                msg = "Gemini free tier limit reached. Wait 1 minute and try again. For higher limits, enable billing at aistudio.google.com."
-            elif "404" in err or "not found" in err.lower():
-                msg = "Gemini model error — check GEMINI_API_KEY is valid at aistudio.google.com."
-            elif "403" in err or "401" in err:
-                msg = "Gemini API key invalid — check GEMINI_API_KEY in Railway variables."
-            else:
-                msg = f"AI temporarily unavailable ({err[:80]}). Please try again."
-            return '{"error":"' + msg[:120] + '"}' if expect_json else msg
+                if "429" in err or "quota" in err.lower() or "rate" in err.lower():
+                    if attempt < max_retries:
+                        await asyncio.sleep(8)
+                        continue
+                    msg = "Gemini free tier limit reached. Wait about 1 minute and try again."
+                elif "404" in err or "not found" in err.lower():
+                    msg = "Gemini model error — check GEMINI_API_KEY is valid at aistudio.google.com."
+                elif "403" in err or "401" in err:
+                    msg = "Gemini API key invalid — check GEMINI_API_KEY in Railway variables."
+                else:
+                    msg = f"AI temporarily unavailable ({err[:80]}). Please try again."
+                return '{"error":"' + msg[:120] + '"}' if expect_json else msg
 
     return '{"error":"max_retries_exceeded"}' if expect_json else "AI unavailable — please try again in a moment."
 
@@ -297,7 +316,7 @@ def score_match(job: dict, prefs: dict) -> int:
     return min(99, max(30, score))
 
 FALLBACK_JOBS = [
-    {"id":"f1","title":"Software Engineer Intern","company":"Saudi Aramco","location":"Dhahran","type":"intern","tags":["Python","SQL"],"salary":"4,500 SAR/mo","posted":"Today","url":"https://www.aramco.com/en/careers/search-for-a-job#/","source":"Aramco Careers","snippet":"Join the world's largest energy company as a software engineering intern.","isNew":True,"match":0},
+    {"id":"f1","title":"Software Engineer Intern","company":"Saudi Aramco","location":"Dhahran","type":"intern","tags":["Python","SQL"],"salary":"4,500 SAR/mo","posted":"Today","url":"https://www.aramco.com/en/careers/search-for-a-job#/","source":"Aramco Careers","snippet":"Join the world's largest energy company as a software engineering intern.","isNew":True},
     {"id":"f2","title":"AI / ML Engineer","company":"SDAIA","location":"Riyadh","type":"fulltime","tags":["ML","Python","AI"],"salary":"18,000–25,000 SAR","posted":"Today","url":"https://sdaia.gov.sa/en/SDAIA/about/Pages/WorkWithUs.aspx","source":"SDAIA","snippet":"Build national AI infrastructure and Arabic NLP systems aligned with Vision 2030.","isNew":True},
     {"id":"f3","title":"Frontend Developer","company":"STC","location":"Riyadh · Remote","type":"remote","tags":["React","TypeScript"],"salary":"12,000–16,000 SAR","posted":"1d ago","url":"https://www.stc.com.sa/wps/wcm/connect/english/stc/careers/job-opportunities","source":"STC Careers","snippet":"Build consumer-facing digital products for Saudi Arabia's largest telecom operator.","isNew":False},
     {"id":"f4","title":"Digital Experience Designer","company":"NEOM","location":"Tabuk","type":"neom","tags":["UI/UX","Figma"],"salary":"22,000–30,000 SAR","posted":"2d ago","url":"https://www.neom.com/en-us/careers/search","source":"NEOM","snippet":"Shape the digital identity of the world's most ambitious smart city project.","isNew":False},
@@ -566,8 +585,11 @@ async def search_jobs_with_prefs(body: dict):
         k = f"{(job.get('title','') or '').lower()[:40]}|{(job.get('company','') or '').lower()[:30]}"
         if k not in seen:
             seen.add(k)
-            # Score each job against user prefs
-            job["match"] = score_match(job, prefs)
+            # Internal relevance score for sorting only — NOT shown to the user
+            # as a percentage, since a keyword-heuristic score creates false
+            # precision (e.g. "77% match" implies far more confidence than
+            # the underlying signal actually supports).
+            job["_relevance"] = score_match(job, prefs)
             merged.append(job)
 
     # Filter by type
@@ -580,9 +602,11 @@ async def search_jobs_with_prefs(body: dict):
         filtered = [j for j in merged if city.lower() in (j.get("location","") or "").lower()]
         if filtered: merged = filtered
 
-    # Sort by match score descending
-    merged.sort(key=lambda x: x.get("match", 0), reverse=True)
+    # Sort by relevance (internal only), then strip it before returning
+    merged.sort(key=lambda x: x.get("_relevance", 0), reverse=True)
     merged = merged[:limit]
+    for j in merged:
+        j.pop("_relevance", None)
 
     response = {
         "jobs": merged,
@@ -590,8 +614,7 @@ async def search_jobs_with_prefs(body: dict):
         "live_count": len(live_jobs),
         "sources": sources,
         "cached": False,
-        "query": q,
-        "prefs_used": {"field": field, "level": prefs.get("level",""), "city": city}
+        "query": q
     }
     job_cache[ck] = response
     return response
@@ -842,21 +865,74 @@ ROADMAP_TEMPLATES = {
         {"month":11,"title":"Evaluate and negotiate","actions":["Compare total compensation packages — Saudi engineering roles often include housing, transport, and project bonuses","Use Hemah salary benchmarks for your engineering discipline"],"resources":["hemah.site/app — salary tab"],"milestone":"Offer received with full package details"},
         {"month":12,"title":"Start your engineering career","actions":["Accept best offer and prepare your 90-day technical onboarding plan","Plan your professional engineering license application if required"],"resources":["saudieng.sa"],"milestone":"Employed as an engineer in Saudi Arabia"},
     ],
+    "business management administration marketing": [
+        {"month":1,"title":"Map the Saudi business landscape","actions":["Research top employers in your target sector: STC, Aramco, Al Rajhi, Noon, or SMEs via Monsha'at","Identify 3 companies whose Vision 2030 role excites you"],"resources":["monshaat.gov.sa"],"milestone":"3 target companies and roles identified"},
+        {"month":2,"title":"Google Digital Marketing or PM foundation","actions":["Start Google Digital Marketing & E-commerce Certificate (free via Coursera)","Complete the first 2 modules"],"resources":["coursera.org/professional-certificates/google-digital-marketing-ecommerce"],"milestone":"2 modules complete, certificate 25% done"},
+        {"month":3,"title":"Business analysis skills","actions":["Complete Business Analysis Specialization on Coursera (free audit)","Practice building one SWOT and one business case for a real Saudi company"],"resources":["coursera.org/specializations/business-analysis"],"milestone":"One business case document completed"},
+        {"month":4,"title":"Project management fundamentals","actions":["Start Google Project Management Certificate (free via SDA)","Apply concepts to a real or hypothetical Saudi business project"],"resources":["sda.edu.sa"],"milestone":"PM certificate 50% complete"},
+        {"month":5,"title":"First internship applications","actions":["Apply to 3 internships per week on Bayt.com and LinkedIn","Tailor your CV highlighting Vision 2030 sector alignment"],"resources":["bayt.com/en/saudi-arabia/jobs"],"milestone":"3 applications submitted"},
+        {"month":6,"title":"Complete first certification","actions":["Finish Google Digital Marketing or PM certificate","Add to CV and LinkedIn immediately"],"resources":["coursera.org"],"milestone":"First certification earned"},
+        {"month":7,"title":"Build a portfolio case study","actions":["Create one detailed business case study or marketing campaign plan","Design it as a shareable PDF or LinkedIn post"],"resources":["canva.com — free portfolio templates"],"milestone":"One polished case study ready to share"},
+        {"month":8,"title":"Interview preparation","actions":["Practice 10 common Saudi business interview questions using Hemah Interview tool","Research your target companies' recent Vision 2030 announcements"],"resources":["hemah.site/app — interview tab"],"milestone":"Confident in business case and behavioural interviews"},
+        {"month":9,"title":"Network in Saudi business circles","actions":["Connect with 5 professionals in your target sector on LinkedIn weekly","Attend one business or entrepreneurship event — Biban, LEAP, or local chamber of commerce"],"resources":["linkedin.com/jobs — Saudi Arabia filter"],"milestone":"5 meaningful professional connections made"},
+        {"month":10,"title":"Second certification","actions":["Complete TOGAF Foundation or a Takamol HR/management program","Update CV with new credential"],"resources":["takamol.com.sa"],"milestone":"Second certification earned"},
+        {"month":11,"title":"Negotiate with data","actions":["Use Hemah salary benchmarks for your role and level","Compare full packages including housing and transport allowances"],"resources":["hemah.site/app — salary tab"],"milestone":"Offer received or final-round interviews at 2+ companies"},
+        {"month":12,"title":"Start your business career","actions":["Accept your best offer and prepare a 90-day plan","Set a goal for your next certification or promotion"],"resources":["hrdf.org.sa"],"milestone":"Employed in a Saudi business role"},
+    ],
+    "healthcare medicine nursing pharmacy medical": [
+        {"month":1,"title":"Map Saudi healthcare licensing","actions":["Research SCFHS (Saudi Commission for Health Specialties) licensing requirements for your specialty","Identify whether you need Prometric exam or classification review"],"resources":["scfhs.org.sa"],"milestone":"Clear licensing pathway documented"},
+        {"month":2,"title":"Begin SCFHS classification","actions":["Submit your credentials for SCFHS professional classification","Gather all required documents — degree, transcripts, experience letters"],"resources":["scfhs.org.sa"],"milestone":"SCFHS application submitted"},
+        {"month":3,"title":"Prometric exam prep","actions":["Start Prometric exam preparation using official question banks","Study 2 hours daily using SCFHS-approved resources"],"resources":["prometric.com/scfhs"],"milestone":"50% through exam prep material"},
+        {"month":4,"title":"Healthcare management knowledge","actions":["Complete Healthcare Management course on Coursera (Johns Hopkins, free audit)","Learn Saudi healthcare system structure — MOH, Seha Virtual Hospital, private sector"],"resources":["coursera.org/specializations/healthcare-management"],"milestone":"Understand Saudi healthcare system structure"},
+        {"month":5,"title":"Sit Prometric exam","actions":["Take the SCFHS Prometric exam","Register for job search platforms immediately after"],"resources":["scfhs.org.sa"],"milestone":"Prometric exam passed"},
+        {"month":6,"title":"Health informatics skills (optional edge)","actions":["Complete Health Informatics course on Coursera (free audit)","This differentiates you for digital health roles under Vision 2030"],"resources":["coursera.org/specializations/health-informatics"],"milestone":"Health informatics certificate earned"},
+        {"month":7,"title":"Apply to Saudi healthcare employers","actions":["Apply to MOH hospitals, Seha Virtual Hospital, and private groups like Dr. Sulaiman Al Habib","Tailor CV to Saudi healthcare CV standards"],"resources":["moh.gov.sa/en/careers"],"milestone":"First applications submitted"},
+        {"month":8,"title":"Interview preparation","actions":["Practice clinical and behavioural interview questions using Hemah Interview tool","Prepare to discuss patient care philosophy and teamwork"],"resources":["hemah.site/app — interview tab"],"milestone":"Confident in clinical interview scenarios"},
+        {"month":9,"title":"Network with Saudi healthcare professionals","actions":["Connect with 5 healthcare professionals in Saudi Arabia on LinkedIn","Join Saudi healthcare professional groups and forums"],"resources":["linkedin.com/jobs"],"milestone":"5 meaningful healthcare connections made"},
+        {"month":10,"title":"Iqama and visa preparation","actions":["Understand Iqama sponsorship process for your target employer","Prepare all documents for visa processing"],"resources":["moh.gov.sa"],"milestone":"Visa documentation ready"},
+        {"month":11,"title":"Evaluate offers","actions":["Use Hemah salary benchmarks for your specialty and experience level","Compare packages including housing, transport, and annual leave"],"resources":["hemah.site/app — salary tab"],"milestone":"Offer received with full package clarity"},
+        {"month":12,"title":"Start your Saudi healthcare career","actions":["Accept your offer and complete final SCFHS registration","Prepare for relocation and onboarding"],"resources":["scfhs.org.sa"],"milestone":"Licensed and employed in Saudi healthcare"},
+    ],
+    "default general other": [
+        {"month":1,"title":"Assess your starting point","actions":["List your current skills against 5 real Saudi job postings in your field on Bayt.com","Identify your top 3 skill gaps"],"resources":["bayt.com/en/saudi-arabia/jobs"],"milestone":"Written list of 3 skill gaps to close"},
+        {"month":2,"title":"Start your first certification","actions":["Enroll in a free HRDF or Saudi Digital Academy course relevant to your field","Complete the first module"],"resources":["hrdf.org.sa"],"milestone":"First course module complete"},
+        {"month":3,"title":"Build practical experience","actions":["Take on a small real or volunteer project applying your target skills","Document what you built or accomplished"],"resources":["takamol.com.sa"],"milestone":"One documented project or achievement"},
+        {"month":4,"title":"Deepen your certification","actions":["Complete 50% of your chosen certification program","Apply for any available HRDF funding if not already secured"],"resources":["hrdf.org.sa"],"milestone":"Certification 50% complete"},
+        {"month":5,"title":"Build your professional presence","actions":["Update your LinkedIn with your new skills and any project work","Connect with 5 professionals in your target field"],"resources":["linkedin.com/jobs — Saudi Arabia filter"],"milestone":"LinkedIn profile updated, 5 new connections"},
+        {"month":6,"title":"Complete your first certification","actions":["Finish and earn your certification","Add it to your CV immediately"],"resources":["sda.edu.sa"],"milestone":"First certification earned"},
+        {"month":7,"title":"Start applying","actions":["Apply to 3-5 relevant roles per week on Bayt.com and LinkedIn","Tailor your CV for each application using Hemah CV Analyzer"],"resources":["bayt.com/en/saudi-arabia/jobs"],"milestone":"5+ applications submitted"},
+        {"month":8,"title":"Interview preparation","actions":["Practice with Hemah's mock interview tool for your target role","Research your top 3 target companies thoroughly"],"resources":["hemah.site/app — interview tab"],"milestone":"Comfortable with common interview questions in your field"},
+        {"month":9,"title":"Expand your network","actions":["Attend one industry event or meetup in your city","Ask 2 connections for informational interviews or referrals"],"resources":["linkedin.com/jobs"],"milestone":"2 informational conversations completed"},
+        {"month":10,"title":"Second certification or specialization","actions":["Start a second, more advanced certification in your field","Focus on what differentiates you in the Saudi market"],"resources":["coursera.org"],"milestone":"Second certification in progress"},
+        {"month":11,"title":"Negotiate and evaluate","actions":["Use Hemah salary benchmarks to understand your market value","Compare any offers on total package, not just base salary"],"resources":["hemah.site/app — salary tab"],"milestone":"Offer received or active final-round interviews"},
+        {"month":12,"title":"Land the role","actions":["Accept your best offer and prepare a 90-day success plan","Set your next career milestone for year two"],"resources":["hrdf.org.sa"],"milestone":"Employed in your target field in Saudi Arabia"},
+    ],
 }
 
 def get_roadmap_template(field: str, city: str, level: str, goal: str) -> list:
-    """Return a pre-built roadmap if the field matches a template."""
-    f = field.lower()
+    """Return a pre-built roadmap if the field matches a template.
+    Uses word-boundary matching to avoid false positives
+    (e.g. "computer engineering" incorrectly matching "computer science")."""
+    f = field.lower().strip()
+    f_words = set(re.findall(r'\w+', f))
+
+    best_match = None
+    best_score = 0
     for key, months in ROADMAP_TEMPLATES.items():
-        if any(w in f for w in key.split()):
-            # Personalise the template with city/goal
-            personalised = []
-            for m in months:
-                pm = dict(m)
-                # Replace generic city references
-                pm["actions"] = [a.replace("Riyadh", city) if city else a for a in pm["actions"]]
-                personalised.append(pm)
-            return personalised
+        key_words = set(key.split())
+        overlap = len(f_words & key_words)
+        if overlap > best_score:
+            best_score = overlap
+            best_match = key
+
+    if best_match and best_score > 0:
+        months = ROADMAP_TEMPLATES[best_match]
+        personalised = []
+        for m in months:
+            pm = dict(m)
+            pm["actions"] = [a.replace("Riyadh", city) if city else a for a in pm["actions"]]
+            personalised.append(pm)
+        return personalised
     return []
 
 @app.post("/api/roadmap")
@@ -871,54 +947,16 @@ async def generate_roadmap(body: dict):
     if not goal or len(goal) < 5:
         goal = f"Land a {field} job in {city} at a leading Saudi company"
 
-    # ── Try pre-built template first (no Gemini needed, no repetition) ──
+    # ── Templates cover every field now (specific + generic default) ──
+    # This means roadmap NEVER needs to call Gemini, which eliminates
+    # both the repetition risk and the rate-limit exposure for this feature.
     template = get_roadmap_template(field, city, level, goal)
     if template:
         return {"months": template, "source": "template", "field": field, "goal": goal}
 
-    # ── Otherwise generate with Gemini using strict per-month approach ──
-    # Generate in two batches of 6 to ensure uniqueness
-    months = []
-
-    batch1_raw = await ai(
-        system=f"""Saudi career coach. Generate months 1-6 of a 12-month career roadmap.
-Field: {field}. City: {city}. Level: {level}. Goal: {goal}.
-RULES: Each month MUST be completely different. Progress logically.
-Month 1 = assess/plan. Month 2 = first skill. Month 3 = second skill.
-Month 4 = first cert. Month 5 = pass cert. Month 6 = build portfolio.
-Return ONLY JSON array of 6 objects: [{{"month":1,"title":"...","actions":["specific action 1","specific action 2"],"resources":["real Saudi program"],"milestone":"measurable outcome"}},...6 items]
-No markdown. Start with [.""",
-        user=f"Months 1-6 for: {field} student in {city}. Goal: {goal}",
-        expect_json=True
-    )
-
-    batch2_raw = await ai(
-        system=f"""Saudi career coach. Generate months 7-12 of a 12-month career roadmap.
-Field: {field}. City: {city}. Level: {level}. Goal: {goal}.
-RULES: Each month MUST be completely different. Progress logically.
-Month 7 = network. Month 8 = apply. Month 9 = interview prep. 
-Month 10 = second cert. Month 11 = negotiate. Month 12 = land role.
-Return ONLY JSON array of 6 objects: [{{"month":7,"title":"...","actions":["specific action 1","specific action 2"],"resources":["real Saudi program"],"milestone":"measurable outcome"}},...6 items]
-No markdown. Start with [.""",
-        user=f"Months 7-12 for: {field} student in {city}. Goal: {goal}",
-        expect_json=True
-    )
-
-    b1 = parse_json_safe(batch1_raw)
-    b2 = parse_json_safe(batch2_raw)
-
-    if isinstance(b1, list): months.extend(b1)
-    if isinstance(b2, list): months.extend(b2)
-
-    # Validate we got 12 unique months
-    if len(months) >= 10:
-        # Ensure month numbers are correct
-        for i, m in enumerate(months):
-            m["month"] = i + 1
-        return {"months": months[:12], "source": "ai", "field": field, "goal": goal}
-
-    # Final fallback — use CS template for everything
-    fallback = get_roadmap_template("computer science", city, level, goal)
+    # Should be unreachable since "default" template always matches,
+    # but keep a hard safety net just in case.
+    fallback = ROADMAP_TEMPLATES["default general other"]
     return {"months": fallback, "source": "fallback", "field": field, "goal": goal}
 
 # ── INTERVIEW — STATEFUL MULTI-TURN (Task 4) ─────────────────
@@ -990,8 +1028,24 @@ async def interview_answer(body: dict):
 
     if not session_id or session_id not in interview_store:
         raise HTTPException(404, "Session not found — start a new interview")
-    if not answer or len(answer) < 10:
-        raise HTTPException(400, "Answer too short — please provide a real response")
+
+    # ── REAL answer quality gate — reject low-effort/gibberish before wasting an AI call ──
+    words = answer.split()
+    word_count = len(words)
+    # Reject: too few words, or mostly non-alphabetic junk, or no vowels (keyboard mashing)
+    alpha_chars = sum(1 for c in answer if c.isalpha())
+    vowels = sum(1 for c in answer.lower() if c in "aeiou")
+    is_low_effort = (
+        word_count < 8 or
+        alpha_chars < 15 or
+        (alpha_chars > 0 and vowels / max(alpha_chars, 1) < 0.15)  # near-zero vowels = mashing
+    )
+    if is_low_effort:
+        raise HTTPException(
+            422,
+            f"That answer is too short to evaluate ({word_count} word{'s' if word_count!=1 else ''}). "
+            f"Saudi interviewers expect at least 2-3 full sentences. Please write a real answer before submitting."
+        )
 
     session = interview_store[session_id]
     q_index = session["q_index"]
@@ -1005,28 +1059,33 @@ async def interview_answer(body: dict):
 
     # Get AI feedback on this specific answer
     feedback_raw = await ai(
-        system=f"""You are a Saudi interview coach giving feedback on one answer.
+        system=f"""You are a strict but fair Saudi interview coach scoring a candidate's answer.
 Role: {session['role']} at {session['company']}.
 Question type: {current_q.get('type','behavioral')}.
-Ideal keywords to look for: {', '.join(ideal_keywords)}.
+Ideal keywords/concepts to look for: {', '.join(ideal_keywords)}.
+
+SCORING RULES — be genuinely critical, not encouraging by default:
+- Score 0-20: answer doesn't address the question, is vague, or has no real content
+- Score 21-45: answer is on-topic but generic, no specifics, no examples
+- Score 46-65: answer addresses the question with some detail but lacks structure or metrics
+- Score 66-85: clear, structured answer with a real example
+- Score 86-100: excellent — specific, quantified, STAR-structured, Saudi-market aware
+
 Give feedback in exactly this JSON format:
-{{"score":85,"strengths":"...(one sentence what they did well)","improvements":"...(one specific thing to do better)","saudi_context":"...(one sentence about Saudi market relevance)"}}
-Score 0-100. Be honest but constructive. No markdown.""",
-        user=f"Question: {current_q['question']}\n\nAnswer: {answer}",
+{{"score":X,"strengths":"...(specific — reference what they actually wrote, or say 'Nothing substantive yet' if weak)","improvements":"...(specific, actionable)","saudi_context":"...(one sentence)"}}
+No markdown.""",
+        user=f"Question: {current_q['question']}\n\nCandidate's answer: {answer}",
         expect_json=True
     )
 
     feedback = parse_json_safe(feedback_raw)
     if not feedback or not isinstance(feedback.get("score"), (int, float)):
-        # Score answer based on keyword matching as fallback
-        matches = sum(1 for kw in ideal_keywords if kw.lower() in answer.lower())
-        score = min(95, 50 + (matches * 10))
-        feedback = {
-            "score": score,
-            "strengths": "You addressed the question directly.",
-            "improvements": "Try to quantify your impact with specific numbers or metrics.",
-            "saudi_context": "Saudi employers value concrete examples with measurable outcomes."
-        }
+        # Gemini unavailable — be HONEST about it, don't fake a score
+        raise HTTPException(
+            503,
+            "AI evaluation is temporarily unavailable (Gemini rate limit or error). "
+            "Your answer was not scored — please wait a moment and submit again."
+        )
 
     # Store in history
     session["history"].append({
