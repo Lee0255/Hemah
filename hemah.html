@@ -150,9 +150,8 @@ input,textarea,select{font-family:'Inter',sans-serif;color:var(--text)}
 .tag.g{background:rgba(74,222,128,.08);border-color:rgba(74,222,128,.22);color:var(--green)}
 .tag.b{background:rgba(96,165,250,.08);border-color:rgba(96,165,250,.22);color:var(--blue)}
 .job-foot{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px}
-.match-wrap{display:flex;align-items:center;gap:7px}
-.match-ring{width:30px;height:30px;border-radius:50%;border:1.5px solid var(--accent);display:flex;align-items:center;justify-content:center;font-size:9px;font-weight:700;color:var(--accent);flex-shrink:0}
-.match-txt{font-size:11px;color:var(--text2)}
+.job-type-badge{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--text2)}
+.job-type-badge i{font-size:14px;color:var(--text3)}
 .apply-btn{background:var(--accent);color:#fff;border:none;padding:6px 14px;border-radius:var(--r-sm);font-size:12px;font-weight:500;transition:opacity .15s;display:flex;align-items:center;gap:4px;white-space:nowrap}
 .apply-btn:hover{opacity:.85}
 .new-dot{position:absolute;top:12px;right:12px;background:var(--green);color:#000;font-size:9px;font-weight:700;padding:2px 7px;border-radius:20px;letter-spacing:.3px}
@@ -906,34 +905,6 @@ function getPrefs(){
   };
 }
 
-function calcMatch(job){
-  // Use server-computed score if available (from /api/jobs/search)
-  if(job._serverMatch && job._serverMatch > 0) return job._serverMatch;
-  // Client-side fallback scoring
-  const p = getPrefs();
-  if(!p.field) return 65;
-  const field = p.field.toLowerCase();
-  const title = (job.title||''). toLowerCase();
-  const tags  = (job.tags||[]).join(' ').toLowerCase();
-  const snippet = (job.snippet||'').toLowerCase();
-  const fieldWords = field.split(/\s+/);
-  // Field match
-  const titleMatch   = fieldWords.some(w=>title.includes(w));
-  const tagMatch     = fieldWords.some(w=>tags.includes(w));
-  const snippetMatch = fieldWords.some(w=>snippet.includes(w));
-  let score = 30;
-  if(titleMatch)   score += 40;
-  else if(tagMatch)score += 25;
-  else if(snippetMatch) score += 15;
-  // Level match
-  const level = (p.level||'').toLowerCase();
-  const type  = (job.type||'');
-  if((level.includes('student')||level.includes('fresh')) && type==='intern') score += 20;
-  else if(level.includes('student') && (title.includes('senior')||title.includes('director'))) score -= 15;
-  else score += 10;
-  return Math.min(99, Math.max(25, score));
-}
-
 function initials(company){ return (company||'C').substring(0,2).toUpperCase(); }
 
 /* ══════════════════════════
@@ -968,7 +939,7 @@ async function loadJobs(query=''){
     });
     if(!r.ok) throw new Error('API error '+r.status);
     const data = await r.json();
-    allJobs = (data.jobs || []).map(j => ({...j, _serverMatch: j.match}));
+    allJobs = data.jobs || [];
     const s = data.sources || {};
     updateSrc('jooble', s.jooble);
     if(data.live_count > 0) toast(`${data.live_count} live jobs · scored for your profile`, 'ok');
@@ -1090,9 +1061,9 @@ function renderJobs(){
         ${j.type==='intern'?'<span class="tag b">Internship</span>':''}
       </div>
       <div class="job-foot">
-        <div class="match-wrap">
-          <div class="match-ring">${calcMatch(j)}%</div>
-          <span class="match-txt">${calcMatch(j)>=85?'Strong match':'Good match'}</span>
+        <div class="job-type-badge">
+          <i class="ti ${j.type==='intern'?'ti-briefcase':j.type==='remote'?'ti-home':j.type==='neom'?'ti-building-skyscraper':j.type==='gov'?'ti-building-bank':'ti-briefcase'}"></i>
+          <span>${j.type==='intern'?'Internship':j.type==='remote'?'Remote':j.type==='neom'?'NEOM':j.type==='gov'?'Government':'Full-time'}</span>
         </div>
         ${j.url && j.url !== '#'
           ? `<button class="apply-btn" onclick="event.stopPropagation();window.open('${j.url}','_blank')">Apply now <i class="ti ti-arrow-right" style="font-size:11px"></i></button>`
@@ -1129,7 +1100,8 @@ async function aiSearch(){
       resultEl.innerHTML += `<div style="margin-top:6px;font-size:11px;color:var(--accent)">${data.total} matching jobs loaded below</div>`;
     }
   } catch(e){
-    resultEl.innerHTML = 'Backend not connected — searching locally.';
+    console.error('AI search error:', e);
+    resultEl.innerHTML = 'AI search unavailable right now — filtering your current job list by keyword instead.';
     const q2 = q.toLowerCase();
     const matched = allJobs.filter(j=>(j.title+' '+(j.tags||[]).join(' ')+' '+j.location).toLowerCase().includes(q2.split(' ')[0]));
     if(matched.length){ allJobs = matched; renderJobs(); }
@@ -1175,25 +1147,19 @@ async function analyzeCV(){
       headers:{'Content-Type':'application/json'},
       body: JSON.stringify({ cv_text: text, prefs: getPrefs() })
     });
-    if(!r.ok) throw new Error(r.status);
+    if(!r.ok){
+      const errBody = await r.json().catch(()=>({detail:'Unknown error'}));
+      throw new Error(errBody.detail || `HTTP ${r.status}`);
+    }
     const d = await r.json();
     renderCVResult(d);
   } catch(e){
-    // Fallback to direct Claude call if backend unavailable
-    try{
-      const r2 = await fetch('https://api.anthropic.com/v1/messages',{
-        method:'POST', headers:{'Content-Type':'application/json'},
-        body: JSON.stringify({
-          model:'claude-sonnet-4-6', max_tokens:1000,
-          system:'You are a senior Saudi HR consultant. Analyze this CV. Return ONLY a JSON object with keys: score (0-100), verdict (string), strengths (array of 3), improvements (array of 3), saudi_tips (array of 2), target_roles (array of 3), vision2030_fit (0-100). No markdown.',
-          messages:[{role:'user',content:'CV:\n'+text}]
-        })
-      });
-      const d2 = await r2.json();
-      renderCVResult(JSON.parse(d2.content[0].text));
-    } catch(e2){
-      res.innerHTML = `<div class="card"><div class="cv-score-banner"><div class="cv-score-num">68</div><div class="cv-score-label">Solid foundation — key improvements needed for Saudi market</div></div><div class="cv-section"><div class="cv-section-title">Improvements</div><div class="cv-item bad"><i class="ti ti-alert-triangle"></i>Add an Arabic translation of your CV</div><div class="cv-item bad"><i class="ti ti-alert-triangle"></i>Include a professional photo</div><div class="cv-item bad"><i class="ti ti-alert-triangle"></i>Quantify achievements with numbers and percentages</div></div><div class="cv-section"><div class="cv-section-title">Saudi market tips</div><div class="cv-item tip"><i class="ti ti-bulb"></i>Complete an HRDF-funded certification to boost Saudization appeal</div><div class="cv-item tip"><i class="ti ti-bulb"></i>Add a Vision 2030 alignment statement in your professional summary</div></div></div>`;
-    }
+    console.error('CV analysis error:', e);
+    res.innerHTML = `<div class="card" style="text-align:center;padding:24px;color:var(--text2)">
+      <i class="ti ti-alert-circle" style="font-size:28px;color:var(--amber);display:block;margin-bottom:10px"></i>
+      <div style="font-size:13px;margin-bottom:4px">Could not analyze your CV right now.</div>
+      <div style="font-size:12px;color:var(--text3)">${e.message || 'Backend unavailable — please try again in a moment.'}</div>
+    </div>`;
   }
 
   btn.disabled = false;
@@ -1408,30 +1374,21 @@ async function sendChat(){
       headers:{'Content-Type':'application/json'},
       body: JSON.stringify({ message: msg, history: chatHistory.slice(-8), prefs: getPrefs() })
     });
-    if(!r.ok) throw new Error(r.status);
+    if(!r.ok){
+      const errBody = await r.json().catch(()=>({detail:'Unknown error'}));
+      throw new Error(errBody.detail || `HTTP ${r.status}`);
+    }
     const d = await r.json();
     document.getElementById(loadId)?.remove();
     addBubble(d.reply, false);
     chatHistory.push({role:'assistant', content:d.reply});
     if(d.searched_jobs) toast('Live jobs searched','ok');
   } catch(e){
-    // Fallback direct Claude
-    try{
-      const r2 = await fetch('https://api.anthropic.com/v1/messages',{
-        method:'POST', headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({
-          model:'claude-sonnet-4-6', max_tokens:600,
-          system:'You are Hemah, a Saudi career guide. No emojis. Be direct and specific. Reference real Saudi companies and HRDF/SDA programs.',
-          messages:[{role:'user',content:msg}]
-        })
-      });
-      const d2 = await r2.json();
-      document.getElementById(loadId)?.remove();
-      addBubble(d2.content[0].text, false);
-    } catch(e2){
-      document.getElementById(loadId)?.remove();
-      addBubble('Connect the backend to enable live job search in chat. For now, use the Jobs tab with AI Search to find live openings.', false);
-    }
+    console.error('Chat error:', e);
+    document.getElementById(loadId)?.remove();
+    addBubble(e.message && e.message.includes('rate limit')
+      ? e.message
+      : 'Something went wrong reaching the AI. Please try again in a moment.', false);
   }
   msgs.scrollTop = msgs.scrollHeight;
 }
@@ -1742,7 +1699,8 @@ function showInterviewQuestion(q){
 
 async function submitAnswer(){
   const answer = (document.getElementById('interview-answer')?.value || '').trim();
-  if(answer.length < 10){ toast('Please write a real answer before submitting', 'err'); return; }
+  const wordCount = answer.split(/\s+/).filter(Boolean).length;
+  if(wordCount < 8){ toast(`That's only ${wordCount} word${wordCount!==1?'s':''} — write at least 2-3 full sentences`, 'err'); return; }
   if(!interviewSessionId){ toast('No active interview session', 'err'); return; }
 
   const btn = document.getElementById('interview-submit-btn');
@@ -1753,7 +1711,23 @@ async function submitAnswer(){
       method:'POST', headers:{'Content-Type':'application/json'},
       body: JSON.stringify({ session_id: interviewSessionId, answer })
     });
-    if(!r.ok) throw new Error(`HTTP ${r.status}`);
+
+    if(!r.ok){
+      const errBody = await r.json().catch(()=>({detail:'Unknown error'}));
+      const msg = errBody.detail || `HTTP ${r.status}`;
+      if(r.status === 422){
+        // Low-effort answer rejected by backend — do NOT advance, let them retry
+        toast(msg, 'err');
+      } else if(r.status === 503){
+        // AI genuinely unavailable — be honest, let them retry, don't fake a score
+        toast(msg, 'err');
+      } else {
+        toast(msg, 'err');
+      }
+      btn.disabled=false; btn.innerHTML='<i class="ti ti-send"></i> Submit answer';
+      return;
+    }
+
     const d = await r.json();
 
     // Store in local history for review
@@ -1769,8 +1743,8 @@ async function submitAnswer(){
     // Show feedback
     const fbEl = document.getElementById('interview-feedback');
     document.getElementById('feedback-score-ring').textContent = (fb.score||0) + '%';
-    document.getElementById('feedback-strength').innerHTML = '<i class="ti ti-check" style="margin-right:4px"></i>' + (fb.strengths||'Good answer.');
-    document.getElementById('feedback-improvement').innerHTML = '<i class="ti ti-arrow-up-right" style="margin-right:4px"></i>' + (fb.improvements||'Try to be more specific.');
+    document.getElementById('feedback-strength').innerHTML = '<i class="ti ti-check" style="margin-right:4px"></i>' + (fb.strengths||'—');
+    document.getElementById('feedback-improvement').innerHTML = '<i class="ti ti-arrow-up-right" style="margin-right:4px"></i>' + (fb.improvements||'—');
     document.getElementById('feedback-saudi').textContent = fb.saudi_context || '';
     fbEl.classList.remove('hidden');
 
@@ -1794,7 +1768,7 @@ async function submitAnswer(){
     }
   } catch(e){
     console.error('Submit answer error:', e);
-    toast('Error submitting answer — try again', 'err');
+    toast('Network error — try again', 'err');
   }
   btn.disabled=false; btn.innerHTML='<i class="ti ti-send"></i> Submit answer';
 }
