@@ -316,18 +316,25 @@ def score_match(job: dict, prefs: dict) -> int:
     return min(99, max(30, score))
 
 FALLBACK_JOBS = [
-    {"id":"f1","title":"Software Engineer Intern","company":"Saudi Aramco","location":"Dhahran","type":"intern","tags":["Python","SQL"],"salary":"4,500 SAR/mo","posted":"Today","url":"https://www.aramco.com/en/careers/search-for-a-job#/","source":"Aramco Careers","snippet":"Join the world's largest energy company as a software engineering intern.","isNew":True},
-    {"id":"f2","title":"AI / ML Engineer","company":"SDAIA","location":"Riyadh","type":"fulltime","tags":["ML","Python","AI"],"salary":"18,000–25,000 SAR","posted":"Today","url":"https://sdaia.gov.sa/en/SDAIA/about/Pages/WorkWithUs.aspx","source":"SDAIA","snippet":"Build national AI infrastructure and Arabic NLP systems aligned with Vision 2030.","isNew":True},
-    {"id":"f3","title":"Frontend Developer","company":"STC","location":"Riyadh · Remote","type":"remote","tags":["React","TypeScript"],"salary":"12,000–16,000 SAR","posted":"1d ago","url":"https://www.stc.com.sa/wps/wcm/connect/english/stc/careers/job-opportunities","source":"STC Careers","snippet":"Build consumer-facing digital products for Saudi Arabia's largest telecom operator.","isNew":False},
-    {"id":"f4","title":"Digital Experience Designer","company":"NEOM","location":"Tabuk","type":"neom","tags":["UI/UX","Figma"],"salary":"22,000–30,000 SAR","posted":"2d ago","url":"https://www.neom.com/en-us/careers/search","source":"NEOM","snippet":"Shape the digital identity of the world's most ambitious smart city project.","isNew":False},
-    {"id":"f5","title":"Cybersecurity Analyst","company":"Elm Company","location":"Riyadh","type":"fulltime","tags":["Security","Cloud"],"salary":"15,000–20,000 SAR","posted":"3d ago","url":"https://www.elm.sa/en/Careers/Pages/Opportunities.aspx","source":"Elm","snippet":"Protect Saudi Arabia's critical national digital infrastructure.","isNew":False},
+    # NOTE on URLs: these are curated example roles, not scraped live postings,
+    # so a specific "deep link" to one job posting will inevitably go stale or
+    # 404 within weeks (confirmed happened with the old SDAIA and Elm links —
+    # SDAIA doesn't even host jobs at that path; they recruit via Jadarat).
+    # Instead, each URL points to a live LinkedIn search filtered by role +
+    # company + Saudi Arabia. This always resolves to real, current openings
+    # and never breaks, unlike a guessed one-off company subpage.
+    {"id":"f1","title":"Software Engineer Intern","company":"Saudi Aramco","location":"Dhahran","type":"intern","tags":["Python","SQL"],"salary":"4,500 SAR/mo","posted":"Today","url":"https://www.linkedin.com/jobs/search/?keywords=Software%20Engineer%20Intern%20Aramco&location=Saudi%20Arabia","source":"LinkedIn · Aramco","snippet":"Join the world's largest energy company as a software engineering intern.","isNew":True},
+    {"id":"f2","title":"AI / ML Engineer","company":"SDAIA","location":"Riyadh","type":"fulltime","tags":["ML","Python","AI"],"salary":"18,000–25,000 SAR","posted":"Today","url":"https://www.linkedin.com/jobs/search/?keywords=AI%20Engineer%20SDAIA&location=Saudi%20Arabia","source":"LinkedIn · SDAIA","snippet":"Build national AI infrastructure and Arabic NLP systems aligned with Vision 2030. SDAIA recruits via the Jadarat government platform.","isNew":True},
+    {"id":"f3","title":"Frontend Developer","company":"STC","location":"Riyadh · Remote","type":"remote","tags":["React","TypeScript"],"salary":"12,000–16,000 SAR","posted":"1d ago","url":"https://www.linkedin.com/jobs/search/?keywords=Frontend%20Developer%20STC&location=Saudi%20Arabia","source":"LinkedIn · STC","snippet":"Build consumer-facing digital products for Saudi Arabia's largest telecom operator.","isNew":False},
+    {"id":"f4","title":"Digital Experience Designer","company":"NEOM","location":"Tabuk","type":"neom","tags":["UI/UX","Figma"],"salary":"22,000–30,000 SAR","posted":"2d ago","url":"https://www.neom.com/en-us/careers/search","source":"NEOM Careers","snippet":"Shape the digital identity of the world's most ambitious smart city project.","isNew":False},
+    {"id":"f5","title":"Cybersecurity Analyst","company":"Elm Company","location":"Riyadh","type":"fulltime","tags":["Security","Cloud"],"salary":"15,000–20,000 SAR","posted":"3d ago","url":"https://career.elm.sa/elm/","source":"Elm Careers","snippet":"Protect Saudi Arabia's critical national digital infrastructure.","isNew":False},
     {"id":"f6","title":"Cloud Solutions Intern","company":"AWS Saudi Arabia","location":"Riyadh","type":"intern","tags":["AWS","Cloud"],"salary":"5,000 SAR/mo","posted":"Today","url":"https://www.amazon.jobs/en/search?base_query=intern&loc_query=Saudi+Arabia","source":"Amazon Jobs","snippet":"Join the AWS team helping Saudi enterprises migrate to cloud infrastructure.","isNew":True},
-    {"id":"f7","title":"Data Analyst","company":"Al Rajhi Bank","location":"Riyadh","type":"fulltime","tags":["SQL","Python","Data"],"salary":"14,000–18,000 SAR","posted":"1d ago","url":"https://www.alrajhibank.com.sa/ar/about-us/careers/available-vacancies","source":"Al Rajhi","snippet":"Drive data-informed decisions at Saudi Arabia's largest Islamic bank.","isNew":False},
-    {"id":"f8","title":"NLP Engineer","company":"SDAIA","location":"Riyadh · Hybrid","type":"remote","tags":["AI","Python","NLP"],"salary":"20,000–26,000 SAR","posted":"Today","url":"https://sdaia.gov.sa/en/SDAIA/about/Pages/WorkWithUs.aspx","source":"SDAIA","snippet":"Build Arabic NLP and large language model systems for national AI programs.","isNew":True},
-    {"id":"f9","title":"Product Manager","company":"Noon","location":"Riyadh","type":"fulltime","tags":["Product","Data"],"salary":"20,000–28,000 SAR","posted":"4d ago","url":"https://www.noon.com/uae-en/careers/","source":"Noon Careers","snippet":"Lead product strategy for Saudi Arabia's leading e-commerce platform.","isNew":False},
-    {"id":"f10","title":"Cybersecurity Intern","company":"Saudi National Bank","location":"Riyadh","type":"intern","tags":["Security","Java"],"salary":"4,000 SAR/mo","posted":"Today","url":"https://www.alahli.com/en-us/Careers/Pages/Opportunities.aspx","source":"SNB","snippet":"Build cybersecurity skills inside Saudi Arabia's largest bank.","isNew":True},
-    {"id":"f11","title":"Renewable Energy Engineer","company":"ACWA Power","location":"Riyadh","type":"fulltime","tags":["Data","Python"],"salary":"16,000–22,000 SAR","posted":"5d ago","url":"https://www.acwapower.com/en/career/vacancies/","source":"ACWA","snippet":"Engineer utility-scale solar and wind projects across Saudi Arabia.","isNew":False},
-    {"id":"f12","title":"Government Relations Specialist","company":"NEOM","location":"Tabuk","type":"neom","tags":["Data"],"salary":"18,000–24,000 SAR","posted":"2d ago","url":"https://www.neom.com/en-us/careers/search","source":"NEOM","snippet":"Navigate Saudi regulatory landscape for NEOM giga-projects.","isNew":False},
+    {"id":"f7","title":"Data Analyst","company":"Al Rajhi Bank","location":"Riyadh","type":"fulltime","tags":["SQL","Python","Data"],"salary":"14,000–18,000 SAR","posted":"1d ago","url":"https://www.linkedin.com/jobs/search/?keywords=Data%20Analyst%20Al%20Rajhi%20Bank&location=Saudi%20Arabia","source":"LinkedIn · Al Rajhi","snippet":"Drive data-informed decisions at Saudi Arabia's largest Islamic bank.","isNew":False},
+    {"id":"f8","title":"NLP Engineer","company":"SDAIA","location":"Riyadh · Hybrid","type":"remote","tags":["AI","Python","NLP"],"salary":"20,000–26,000 SAR","posted":"Today","url":"https://www.linkedin.com/jobs/search/?keywords=NLP%20Engineer%20SDAIA&location=Saudi%20Arabia","source":"LinkedIn · SDAIA","snippet":"Build Arabic NLP and large language model systems for national AI programs.","isNew":True},
+    {"id":"f9","title":"Product Manager","company":"Noon","location":"Riyadh","type":"fulltime","tags":["Product","Data"],"salary":"20,000–28,000 SAR","posted":"4d ago","url":"https://www.linkedin.com/jobs/search/?keywords=Product%20Manager%20Noon&location=Saudi%20Arabia","source":"LinkedIn · Noon","snippet":"Lead product strategy for Saudi Arabia's leading e-commerce platform.","isNew":False},
+    {"id":"f10","title":"Cybersecurity Intern","company":"Saudi National Bank","location":"Riyadh","type":"intern","tags":["Security","Java"],"salary":"4,000 SAR/mo","posted":"Today","url":"https://www.linkedin.com/jobs/search/?keywords=Cybersecurity%20Intern%20Saudi%20National%20Bank&location=Saudi%20Arabia","source":"LinkedIn · SNB","snippet":"Build cybersecurity skills inside Saudi Arabia's largest bank.","isNew":True},
+    {"id":"f11","title":"Renewable Energy Engineer","company":"ACWA Power","location":"Riyadh","type":"fulltime","tags":["Data","Python"],"salary":"16,000–22,000 SAR","posted":"5d ago","url":"https://www.linkedin.com/jobs/search/?keywords=Renewable%20Energy%20Engineer%20ACWA%20Power&location=Saudi%20Arabia","source":"LinkedIn · ACWA Power","snippet":"Engineer utility-scale solar and wind projects across Saudi Arabia.","isNew":False},
+    {"id":"f12","title":"Government Relations Specialist","company":"NEOM","location":"Tabuk","type":"neom","tags":["Data"],"salary":"18,000–24,000 SAR","posted":"2d ago","url":"https://www.neom.com/en-us/careers/search","source":"NEOM Careers","snippet":"Navigate Saudi regulatory landscape for NEOM giga-projects.","isNew":False},
 ]
 
 # ─────────────────────────────────────────────────────────────
@@ -562,7 +569,7 @@ async def search_jobs_with_prefs(body: dict):
     if not q:
         q = f"{field} jobs Saudi Arabia" if field else "tech jobs Saudi Arabia"
 
-    ck = cache_key("search", q, field, prefs.get("level",""), city, jtype)
+    ck = cache_key("search", q, field, prefs.get("level",""), city, jtype, limit)
     if ck in job_cache:
         cached = dict(job_cache[ck]); cached["cached"] = True; return cached
 
@@ -592,15 +599,16 @@ async def search_jobs_with_prefs(body: dict):
             job["_relevance"] = score_match(job, prefs)
             merged.append(job)
 
-    # Filter by type
+    # Filter by type — if this returns zero matches, be honest and show
+    # zero results rather than silently falling back to the unfiltered
+    # list (which previously showed jobs that didn't match the filter
+    # the user explicitly selected, with no indication anything was off).
     if jtype and jtype != "all":
-        filtered = [j for j in merged if j.get("type") == jtype]
-        if filtered: merged = filtered
+        merged = [j for j in merged if j.get("type") == jtype]
 
-    # Filter by city
+    # Filter by city — same honesty principle
     if city:
-        filtered = [j for j in merged if city.lower() in (j.get("location","") or "").lower()]
-        if filtered: merged = filtered
+        merged = [j for j in merged if city.lower() in (j.get("location","") or "").lower()]
 
     # Sort by relevance (internal only), then strip it before returning
     merged.sort(key=lambda x: x.get("_relevance", 0), reverse=True)
@@ -624,55 +632,11 @@ async def status():
     return {"service":"Hemah API — همة","version":"2.0.0","status":"running",
             "ai": bool(gemini_model), "jooble": bool(JOOBLE_KEY)}
 
-# ── JOBS ──────────────────────────────────────────────────────
-@app.get("/api/jobs/live")
-async def get_jobs_live(
-    q: str = Query(default="software engineer saudi arabia"),
-    type: Optional[str] = None,
-    city: Optional[str] = None,
-    limit: int = Query(default=20, le=50)
-):
-    ck = cache_key("live", q, type, city, limit)
-    if ck in job_cache:
-        r = dict(job_cache[ck]); r["cached"] = True; return r
-
-    live_jobs, sources = [], {}
-    async with httpx.AsyncClient() as client:
-        results = await asyncio.gather(
-            fetch_jooble(client, f"{q} {city or 'Saudi Arabia'}"),
-            return_exceptions=True
-        )
-    source_names = ["jooble"]
-    for name, result in zip(source_names, results):
-        if isinstance(result, list) and result:
-            live_jobs.extend(result)
-            sources[name] = f"{len(result)} jobs"
-        elif isinstance(result, Exception):
-            sources[name] = "error"
-        else:
-            sources[name] = "no_key"
-
-    # Get prefs from query params to score matches server-side
-    prefs_for_scoring = {"field": "", "level": "", "city": city or ""}
-
-    seen, merged = set(), []
-    for job in live_jobs + FALLBACK_JOBS:
-        k = f"{(job.get('title','') or '').lower()[:40]}|{(job.get('company','') or '').lower()[:30]}"
-        if k not in seen:
-            seen.add(k)
-            merged.append(job)
-
-    if type and type != "all":
-        filtered = [j for j in merged if j.get("type") == type]
-        if filtered: merged = filtered
-    if city:
-        filtered = [j for j in merged if city.lower() in (j.get("location","") or "").lower()]
-        if filtered: merged = filtered
-
-    merged = merged[:limit]
-    response = {"jobs":merged,"total":len(merged),"live_count":len(live_jobs),"sources":sources,"cached":False,"query":q}
-    job_cache[ck] = response
-    return response
+# NOTE: an older GET /api/jobs/live endpoint used to live here, duplicating
+# POST /api/jobs/search below. The frontend only ever calls /api/jobs/search
+# (which also adds prefs-based sorting), so the dead duplicate was removed.
+# If you need a simple GET-based job list for external use, /api/jobs/search
+# accepts an empty prefs object and behaves the same way.
 
 # ── AI JOB SEARCH ─────────────────────────────────────────────
 @app.post("/api/ai/jobs")
