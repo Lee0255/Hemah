@@ -3,18 +3,23 @@ Hemah — همة  Backend API
 FastAPI · Railway · Gemini 2.0 Flash (free)
 
 Architecture:
-  /api/jobs/live        — Jooble job feed (only source with real Saudi Arabia coverage) + curated fallback
+  /api/jobs/search      — Jooble job feed (only source with real Saudi Arabia coverage) + curated fallback
   /api/cv/analyze       — Gemini CV analysis with Saudi HR context
   /api/ai/chat          — stateless career guide chat
   /api/ai/jobs          — AI-interpreted job search
-  /api/salary           — comprehensive salary matrix (all disciplines)
-  /api/roadmap          — 12-month career roadmap generator
-  /api/interview/start  — stateful mock interview (one question at a time)
-  /api/interview/answer — process answer, give feedback, return next question
+  /api/salaries         — comprehensive salary matrix (all disciplines)
+  /api/roadmap          — 12-month career roadmap (template-based, no Gemini call needed)
+  /api/interview/*      — mock interview, fully stateless (frontend holds question pool + history)
   /api/promotions       — curated promotion stories with verified timelines
+
+This backend is intentionally stateless everywhere except short-TTL caches
+(job results, Gemini response cache). All user-specific data — preferences,
+saved jobs, CV text, interview history — lives in the browser's localStorage.
+That means a Railway redeploy never silently erases anything a user has
+saved, which an earlier in-memory-dict design used to do.
 """
 
-import asyncio, os, time, hashlib, json, re, uuid
+import asyncio, os, time, hashlib, json, re
 from datetime import datetime
 from typing import Optional
 from fastapi import FastAPI, Query, HTTPException
@@ -52,7 +57,6 @@ job_cache       = TTLCache(maxsize=200, ttl=900)
 ai_cache        = TTLCache(maxsize=100, ttl=600)
 # Interview sessions stored in memory (keyed by session_id)
 # Structure: { session_id: { role, company, prefs, history: [{q,a,feedback}], q_index } }
-interview_store: dict = {}
 
 # ── APP ───────────────────────────────────────────────────────
 app = FastAPI(title="Hemah API", version="2.0.0")
@@ -323,18 +327,18 @@ FALLBACK_JOBS = [
     # Instead, each URL points to a live LinkedIn search filtered by role +
     # company + Saudi Arabia. This always resolves to real, current openings
     # and never breaks, unlike a guessed one-off company subpage.
-    {"id":"f1","title":"Software Engineer Intern","company":"Saudi Aramco","location":"Dhahran","type":"intern","tags":["Python","SQL"],"salary":"4,500 SAR/mo","posted":"Today","url":"https://www.linkedin.com/jobs/search/?keywords=Software%20Engineer%20Intern%20Aramco&location=Saudi%20Arabia","source":"LinkedIn · Aramco","snippet":"Join the world's largest energy company as a software engineering intern.","isNew":True},
-    {"id":"f2","title":"AI / ML Engineer","company":"SDAIA","location":"Riyadh","type":"fulltime","tags":["ML","Python","AI"],"salary":"18,000–25,000 SAR","posted":"Today","url":"https://www.linkedin.com/jobs/search/?keywords=AI%20Engineer%20SDAIA&location=Saudi%20Arabia","source":"LinkedIn · SDAIA","snippet":"Build national AI infrastructure and Arabic NLP systems aligned with Vision 2030. SDAIA recruits via the Jadarat government platform.","isNew":True},
-    {"id":"f3","title":"Frontend Developer","company":"STC","location":"Riyadh · Remote","type":"remote","tags":["React","TypeScript"],"salary":"12,000–16,000 SAR","posted":"1d ago","url":"https://www.linkedin.com/jobs/search/?keywords=Frontend%20Developer%20STC&location=Saudi%20Arabia","source":"LinkedIn · STC","snippet":"Build consumer-facing digital products for Saudi Arabia's largest telecom operator.","isNew":False},
-    {"id":"f4","title":"Digital Experience Designer","company":"NEOM","location":"Tabuk","type":"neom","tags":["UI/UX","Figma"],"salary":"22,000–30,000 SAR","posted":"2d ago","url":"https://www.neom.com/en-us/careers/search","source":"NEOM Careers","snippet":"Shape the digital identity of the world's most ambitious smart city project.","isNew":False},
-    {"id":"f5","title":"Cybersecurity Analyst","company":"Elm Company","location":"Riyadh","type":"fulltime","tags":["Security","Cloud"],"salary":"15,000–20,000 SAR","posted":"3d ago","url":"https://career.elm.sa/elm/","source":"Elm Careers","snippet":"Protect Saudi Arabia's critical national digital infrastructure.","isNew":False},
-    {"id":"f6","title":"Cloud Solutions Intern","company":"AWS Saudi Arabia","location":"Riyadh","type":"intern","tags":["AWS","Cloud"],"salary":"5,000 SAR/mo","posted":"Today","url":"https://www.amazon.jobs/en/search?base_query=intern&loc_query=Saudi+Arabia","source":"Amazon Jobs","snippet":"Join the AWS team helping Saudi enterprises migrate to cloud infrastructure.","isNew":True},
-    {"id":"f7","title":"Data Analyst","company":"Al Rajhi Bank","location":"Riyadh","type":"fulltime","tags":["SQL","Python","Data"],"salary":"14,000–18,000 SAR","posted":"1d ago","url":"https://www.linkedin.com/jobs/search/?keywords=Data%20Analyst%20Al%20Rajhi%20Bank&location=Saudi%20Arabia","source":"LinkedIn · Al Rajhi","snippet":"Drive data-informed decisions at Saudi Arabia's largest Islamic bank.","isNew":False},
-    {"id":"f8","title":"NLP Engineer","company":"SDAIA","location":"Riyadh · Hybrid","type":"remote","tags":["AI","Python","NLP"],"salary":"20,000–26,000 SAR","posted":"Today","url":"https://www.linkedin.com/jobs/search/?keywords=NLP%20Engineer%20SDAIA&location=Saudi%20Arabia","source":"LinkedIn · SDAIA","snippet":"Build Arabic NLP and large language model systems for national AI programs.","isNew":True},
-    {"id":"f9","title":"Product Manager","company":"Noon","location":"Riyadh","type":"fulltime","tags":["Product","Data"],"salary":"20,000–28,000 SAR","posted":"4d ago","url":"https://www.linkedin.com/jobs/search/?keywords=Product%20Manager%20Noon&location=Saudi%20Arabia","source":"LinkedIn · Noon","snippet":"Lead product strategy for Saudi Arabia's leading e-commerce platform.","isNew":False},
-    {"id":"f10","title":"Cybersecurity Intern","company":"Saudi National Bank","location":"Riyadh","type":"intern","tags":["Security","Java"],"salary":"4,000 SAR/mo","posted":"Today","url":"https://www.linkedin.com/jobs/search/?keywords=Cybersecurity%20Intern%20Saudi%20National%20Bank&location=Saudi%20Arabia","source":"LinkedIn · SNB","snippet":"Build cybersecurity skills inside Saudi Arabia's largest bank.","isNew":True},
-    {"id":"f11","title":"Renewable Energy Engineer","company":"ACWA Power","location":"Riyadh","type":"fulltime","tags":["Data","Python"],"salary":"16,000–22,000 SAR","posted":"5d ago","url":"https://www.linkedin.com/jobs/search/?keywords=Renewable%20Energy%20Engineer%20ACWA%20Power&location=Saudi%20Arabia","source":"LinkedIn · ACWA Power","snippet":"Engineer utility-scale solar and wind projects across Saudi Arabia.","isNew":False},
-    {"id":"f12","title":"Government Relations Specialist","company":"NEOM","location":"Tabuk","type":"neom","tags":["Data"],"salary":"18,000–24,000 SAR","posted":"2d ago","url":"https://www.neom.com/en-us/careers/search","source":"NEOM Careers","snippet":"Navigate Saudi regulatory landscape for NEOM giga-projects.","isNew":False},
+    {"id":"f1","title":"Software Engineer Intern","company":"Saudi Aramco","location":"Dhahran","type":"intern","tags":["Python","SQL"],"salary":"4,500 SAR/mo","posted":"Today","url":"https://www.linkedin.com/jobs/search/?keywords=Software%20Engineer%20Intern%20Aramco&location=Saudi%20Arabia","source":"LinkedIn · Aramco","snippet":"Join the world's largest energy company as a software engineering intern.","isNew":True,"has_direct_url":True},
+    {"id":"f2","title":"AI / ML Engineer","company":"SDAIA","location":"Riyadh","type":"fulltime","tags":["ML","Python","AI"],"salary":"18,000–25,000 SAR","posted":"Today","url":"https://www.linkedin.com/jobs/search/?keywords=AI%20Engineer%20SDAIA&location=Saudi%20Arabia","source":"LinkedIn · SDAIA","snippet":"Build national AI infrastructure and Arabic NLP systems aligned with Vision 2030. SDAIA recruits via the Jadarat government platform.","isNew":True,"has_direct_url":True},
+    {"id":"f3","title":"Frontend Developer","company":"STC","location":"Riyadh · Remote","type":"remote","tags":["React","TypeScript"],"salary":"12,000–16,000 SAR","posted":"1d ago","url":"https://www.linkedin.com/jobs/search/?keywords=Frontend%20Developer%20STC&location=Saudi%20Arabia","source":"LinkedIn · STC","snippet":"Build consumer-facing digital products for Saudi Arabia's largest telecom operator.","isNew":False,"has_direct_url":True},
+    {"id":"f4","title":"Digital Experience Designer","company":"NEOM","location":"Tabuk","type":"neom","tags":["UI/UX","Figma"],"salary":"22,000–30,000 SAR","posted":"2d ago","url":"https://www.neom.com/en-us/careers/search","source":"NEOM Careers","snippet":"Shape the digital identity of the world's most ambitious smart city project.","isNew":False,"has_direct_url":True},
+    {"id":"f5","title":"Cybersecurity Analyst","company":"Elm Company","location":"Riyadh","type":"fulltime","tags":["Security","Cloud"],"salary":"15,000–20,000 SAR","posted":"3d ago","url":"https://career.elm.sa/elm/","source":"Elm Careers","snippet":"Protect Saudi Arabia's critical national digital infrastructure.","isNew":False,"has_direct_url":True},
+    {"id":"f6","title":"Cloud Solutions Intern","company":"AWS Saudi Arabia","location":"Riyadh","type":"intern","tags":["AWS","Cloud"],"salary":"5,000 SAR/mo","posted":"Today","url":"https://www.amazon.jobs/en/search?base_query=intern&loc_query=Saudi+Arabia","source":"Amazon Jobs","snippet":"Join the AWS team helping Saudi enterprises migrate to cloud infrastructure.","isNew":True,"has_direct_url":True},
+    {"id":"f7","title":"Data Analyst","company":"Al Rajhi Bank","location":"Riyadh","type":"fulltime","tags":["SQL","Python","Data"],"salary":"14,000–18,000 SAR","posted":"1d ago","url":"https://www.linkedin.com/jobs/search/?keywords=Data%20Analyst%20Al%20Rajhi%20Bank&location=Saudi%20Arabia","source":"LinkedIn · Al Rajhi","snippet":"Drive data-informed decisions at Saudi Arabia's largest Islamic bank.","isNew":False,"has_direct_url":True},
+    {"id":"f8","title":"NLP Engineer","company":"SDAIA","location":"Riyadh · Hybrid","type":"remote","tags":["AI","Python","NLP"],"salary":"20,000–26,000 SAR","posted":"Today","url":"https://www.linkedin.com/jobs/search/?keywords=NLP%20Engineer%20SDAIA&location=Saudi%20Arabia","source":"LinkedIn · SDAIA","snippet":"Build Arabic NLP and large language model systems for national AI programs.","isNew":True,"has_direct_url":True},
+    {"id":"f9","title":"Product Manager","company":"Noon","location":"Riyadh","type":"fulltime","tags":["Product","Data"],"salary":"20,000–28,000 SAR","posted":"4d ago","url":"https://www.linkedin.com/jobs/search/?keywords=Product%20Manager%20Noon&location=Saudi%20Arabia","source":"LinkedIn · Noon","snippet":"Lead product strategy for Saudi Arabia's leading e-commerce platform.","isNew":False,"has_direct_url":True},
+    {"id":"f10","title":"Cybersecurity Intern","company":"Saudi National Bank","location":"Riyadh","type":"intern","tags":["Security","Java"],"salary":"4,000 SAR/mo","posted":"Today","url":"https://www.linkedin.com/jobs/search/?keywords=Cybersecurity%20Intern%20Saudi%20National%20Bank&location=Saudi%20Arabia","source":"LinkedIn · SNB","snippet":"Build cybersecurity skills inside Saudi Arabia's largest bank.","isNew":True,"has_direct_url":True},
+    {"id":"f11","title":"Renewable Energy Engineer","company":"ACWA Power","location":"Riyadh","type":"fulltime","tags":["Data","Python"],"salary":"16,000–22,000 SAR","posted":"5d ago","url":"https://www.linkedin.com/jobs/search/?keywords=Renewable%20Energy%20Engineer%20ACWA%20Power&location=Saudi%20Arabia","source":"LinkedIn · ACWA Power","snippet":"Engineer utility-scale solar and wind projects across Saudi Arabia.","isNew":False,"has_direct_url":True},
+    {"id":"f12","title":"Government Relations Specialist","company":"NEOM","location":"Tabuk","type":"neom","tags":["Data"],"salary":"18,000–24,000 SAR","posted":"2d ago","url":"https://www.neom.com/en-us/careers/search","source":"NEOM Careers","snippet":"Navigate Saudi regulatory landscape for NEOM giga-projects.","isNew":False,"has_direct_url":True},
 ]
 
 # ─────────────────────────────────────────────────────────────
@@ -404,6 +408,7 @@ SALARY_MATRIX = [
 PROMOTIONS = [
     {
         "id":"p1","sector":"tech","name":"Khalid A.","initials":"خ",
+        "summary":"Khalid joined STC straight out of KAU with a CS degree. He spent his first year learning the codebase and volunteering for every cross-team project without waiting to be assigned.",
         "avatarBg":"#1a1030","avatarColor":"#9a78c0",
         "from_role":"Junior Developer","to_role":"Engineering Lead",
         "company":"STC","company_sector":"Telecom",
@@ -422,6 +427,7 @@ PROMOTIONS = [
     },
     {
         "id":"p2","sector":"finance","name":"Sara M.","initials":"س",
+        "summary":"Sara used the HRDF-sponsored CFA prep program and passed all three levels while working full-time. She became the only analyst who could present to C-level without needing translation between finance and strategy.",
         "avatarBg":"#0f1a20","avatarColor":"#3a9a8a",
         "from_role":"Financial Analyst","to_role":"Senior Manager, Corporate Finance",
         "company":"Al Rajhi Bank","company_sector":"Banking",
@@ -440,6 +446,7 @@ PROMOTIONS = [
     },
     {
         "id":"p3","sector":"gov","name":"Faisal R.","initials":"ف",
+        "summary":"Faisal moved into government after five years in the private sector. He positioned himself as the person who understood both the technical and bureaucratic sides — rare in government departments.",
         "avatarBg":"#1a1000","avatarColor":"#d4901a",
         "from_role":"Data Coordinator","to_role":"Director of Digital Transformation",
         "company":"Ministry of Health","company_sector":"Government",
@@ -458,6 +465,7 @@ PROMOTIONS = [
     },
     {
         "id":"p4","sector":"energy","name":"Nora H.","initials":"ن",
+        "summary":"Nora was passed over for promotion once and used that experience to build a deliberate plan — including external visibility that made the internal promotion easier for leadership to approve.",
         "avatarBg":"#0a1a10","avatarColor":"#4ade80",
         "from_role":"Process Engineer","to_role":"Operations Manager",
         "company":"SABIC","company_sector":"Petrochemicals",
@@ -476,6 +484,7 @@ PROMOTIONS = [
     },
     {
         "id":"p5","sector":"tech","name":"Omar S.","initials":"ع",
+        "summary":"Omar moved from analytics into product by making himself indispensable to the PM team before his title changed. Six months of doing PM work without the PM title — a calculated move.",
         "avatarBg":"#100a1a","avatarColor":"#734F96",
         "from_role":"Product Analyst","to_role":"Senior Product Manager",
         "company":"Noon","company_sector":"E-commerce",
@@ -494,6 +503,7 @@ PROMOTIONS = [
     },
     {
         "id":"p6","sector":"finance","name":"Abdullah K.","initials":"ع",
+        "summary":"Abdullah focused on applying AI to credit risk while his peers stayed in Excel. He became the only person on the team who could talk to both data science and the credit committee.",
         "avatarBg":"#0a0f1a","avatarColor":"#5a7fbf",
         "from_role":"Risk Analyst","to_role":"Head of Credit Risk",
         "company":"Saudi National Bank","company_sector":"Banking",
@@ -927,15 +937,20 @@ async def generate_roadmap(body: dict):
 @app.post("/api/interview/start")
 async def interview_start(body: dict):
     """
-    Start a new mock interview session.
-    Returns session_id + first question only.
-    Does NOT dump all questions at once.
+    Start a new mock interview. Returns the FULL question pool to the
+    frontend (which only displays one at a time) plus the first question.
+
+    Stateless by design: no server-side session dict. The frontend holds
+    the question pool and growing history, and sends the relevant pieces
+    back on every subsequent call. This means a Railway redeploy mid-
+    interview is invisible to the user instead of silently erasing their
+    progress (the old design stored everything in an in-memory Python
+    dict that reset to empty on every deploy).
     """
     role    = (body.get("role") or "software engineer").strip()
     company = (body.get("company") or "Saudi tech company").strip()
     prefs   = body.get("prefs", {})
 
-    # Generate a question pool upfront but only reveal one at a time
     raw = await ai(
         system="""Saudi interview coach. Generate exactly 6 interview questions as a JSON array.
 Return ONLY: [{"question":"...","type":"behavioral|technical|cultural","tip":"...","ideal_keywords":["...","..."]}]
@@ -948,7 +963,6 @@ Start with [ end with ]. No markdown. Mix types. Include 1 Arabic cultural quest
     if isinstance(question_pool, dict) and "questions" in question_pool:
         question_pool = question_pool["questions"]
 
-    # Fallback question pool
     if not isinstance(question_pool, list) or len(question_pool) < 3:
         question_pool = [
             {"question":f"Tell me about yourself and why you want to work at {company} as a {role}.","type":"behavioral","tip":"Structure: background → experience → why this company. Mention Vision 2030.","ideal_keywords":["experience","skills","passion","vision","goal"]},
@@ -959,50 +973,43 @@ Start with [ end with ]. No markdown. Mix types. Include 1 Arabic cultural quest
             {"question":"Where do you see yourself in 3 years?","type":"behavioral","tip":"Show ambition and loyalty. Tie answer to the company's long-term goals.","ideal_keywords":["grow","senior","contribute","learn","team"]},
         ]
 
-    session_id = str(uuid.uuid4())
-    interview_store[session_id] = {
+    return {
         "role": role,
         "company": company,
-        "prefs": prefs,
-        "question_pool": question_pool,
-        "history": [],   # [{question, answer, feedback, score}]
-        "q_index": 0,
-        "started_at": int(time.time())
-    }
-
-    first_q = question_pool[0]
-    return {
-        "session_id": session_id,
+        "question_pool": question_pool,   # frontend caches this, reveals one at a time
         "total_questions": len(question_pool),
         "question_number": 1,
-        "question": first_q["question"],
-        "type": first_q.get("type","behavioral"),
-        "tip": first_q.get("tip",""),
+        "question": question_pool[0]["question"],
+        "type": question_pool[0].get("type","behavioral"),
+        "tip": question_pool[0].get("tip",""),
         "message": f"Starting your mock interview for {role} at {company}. I will ask one question at a time and give you feedback after each answer."
     }
 
 @app.post("/api/interview/answer")
 async def interview_answer(body: dict):
     """
-    Process one answer, give feedback, return next question.
-    Stateful — tracks full conversation history per session.
+    Score one answer and return feedback + the next question.
+    Fully stateless: the caller sends the current question object
+    (from the pool interview_start returned) and the answer. No
+    session lookup, so nothing can go missing between requests.
     """
-    session_id = (body.get("session_id") or "").strip()
-    answer     = (body.get("answer") or "").strip()
+    question = body.get("question", {})
+    answer   = (body.get("answer") or "").strip()
+    role     = (body.get("role") or "").strip()
+    company  = (body.get("company") or "").strip()
 
-    if not session_id or session_id not in interview_store:
-        raise HTTPException(404, "Session not found — start a new interview")
+    if not question or not question.get("question"):
+        raise HTTPException(400, "question object required")
 
-    # ── REAL answer quality gate — reject low-effort/gibberish before wasting an AI call ──
+    # ── Real answer quality gate — reject low-effort/gibberish before wasting an AI call ──
     words = answer.split()
     word_count = len(words)
-    # Reject: too few words, or mostly non-alphabetic junk, or no vowels (keyboard mashing)
     alpha_chars = sum(1 for c in answer if c.isalpha())
     vowels = sum(1 for c in answer.lower() if c in "aeiou")
     is_low_effort = (
         word_count < 8 or
         alpha_chars < 15 or
-        (alpha_chars > 0 and vowels / max(alpha_chars, 1) < 0.15)  # near-zero vowels = mashing
+        (alpha_chars > 0 and vowels / max(alpha_chars, 1) < 0.15)
     )
     if is_low_effort:
         raise HTTPException(
@@ -1011,21 +1018,12 @@ async def interview_answer(body: dict):
             f"Saudi interviewers expect at least 2-3 full sentences. Please write a real answer before submitting."
         )
 
-    session = interview_store[session_id]
-    q_index = session["q_index"]
-    pool    = session["question_pool"]
+    ideal_keywords = question.get("ideal_keywords", [])
 
-    if q_index >= len(pool):
-        raise HTTPException(400, "Interview already completed — call /api/interview/result")
-
-    current_q = pool[q_index]
-    ideal_keywords = current_q.get("ideal_keywords", [])
-
-    # Get AI feedback on this specific answer
     feedback_raw = await ai(
         system=f"""You are a strict but fair Saudi interview coach scoring a candidate's answer.
-Role: {session['role']} at {session['company']}.
-Question type: {current_q.get('type','behavioral')}.
+Role: {role or 'the role'} at {company or 'the company'}.
+Question type: {question.get('type','behavioral')}.
 Ideal keywords/concepts to look for: {', '.join(ideal_keywords)}.
 
 SCORING RULES — be genuinely critical, not encouraging by default:
@@ -1038,78 +1036,45 @@ SCORING RULES — be genuinely critical, not encouraging by default:
 Give feedback in exactly this JSON format:
 {{"score":X,"strengths":"...(specific — reference what they actually wrote, or say 'Nothing substantive yet' if weak)","improvements":"...(specific, actionable)","saudi_context":"...(one sentence)"}}
 No markdown.""",
-        user=f"Question: {current_q['question']}\n\nCandidate's answer: {answer}",
+        user=f"Question: {question['question']}\n\nCandidate's answer: {answer}",
         expect_json=True
     )
 
     feedback = parse_json_safe(feedback_raw)
     if not feedback or not isinstance(feedback.get("score"), (int, float)):
-        # Gemini unavailable — be HONEST about it, don't fake a score
         raise HTTPException(
             503,
             "AI evaluation is temporarily unavailable (Gemini rate limit or error). "
             "Your answer was not scored — please wait a moment and submit again."
         )
 
-    # Store in history
-    session["history"].append({
-        "question": current_q["question"],
-        "question_type": current_q.get("type"),
-        "answer": answer,
-        "feedback": feedback
-    })
-    session["q_index"] += 1
+    return {"feedback": feedback}
 
-    # Check if interview is complete
-    next_index = session["q_index"]
-    is_complete = next_index >= len(pool)
-
-    response = {
-        "question_number": q_index + 1,
-        "feedback": feedback,
-        "is_complete": is_complete
-    }
-
-    if not is_complete:
-        next_q = pool[next_index]
-        response["next_question"] = {
-            "question_number": next_index + 1,
-            "question": next_q["question"],
-            "type": next_q.get("type","behavioral"),
-            "tip": next_q.get("tip","")
-        }
-    else:
-        response["message"] = "Interview complete — call /api/interview/result for your full report"
-
-    return response
-
-@app.get("/api/interview/result/{session_id}")
-async def interview_result(session_id: str):
+@app.post("/api/interview/result")
+async def interview_result(body: dict):
     """
-    Return full interview performance report after completion.
-    Calculates overall score, patterns, and top recommendations.
+    Generate the final performance report from the full history the
+    frontend has been accumulating locally. Stateless — no server
+    lookup, so this works even if the backend redeployed mid-interview.
     """
-    if session_id not in interview_store:
-        raise HTTPException(404, "Session not found")
-
-    session = interview_store[session_id]
-    history = session["history"]
+    role    = (body.get("role") or "").strip()
+    company = (body.get("company") or "").strip()
+    history = body.get("history", [])
 
     if not history:
-        raise HTTPException(400, "No answers recorded yet")
+        raise HTTPException(400, "No answers to summarize")
 
-    scores = [h["feedback"].get("score", 70) for h in history]
+    scores = [h.get("score", 70) for h in history]
     avg_score = round(sum(scores) / len(scores))
 
-    # Get AI summary of overall performance
     history_text = "\n\n".join(
-        f"Q{i+1} ({h['question_type']}): {h['question']}\nAnswer: {h['answer'][:150]}\nScore: {h['feedback'].get('score')}"
+        f"Q{i+1} ({h.get('question_type','')}): {h.get('question','')}\nAnswer: {(h.get('answer') or '')[:150]}\nScore: {h.get('score')}"
         for i, h in enumerate(history)
     )
 
     summary_raw = await ai(
         system=f"""Saudi interview coach writing a final performance report.
-Role: {session['role']} at {session['company']}.
+Role: {role or 'the role'} at {company or 'the company'}.
 Return JSON: {{"overall_verdict":"...","top_strength":"...","top_weakness":"...","top_3_recommendations":["...","...","..."],"ready_to_apply":true/false}}
 No markdown. Be honest and specific.""",
         user=f"Full interview:\n{history_text}\n\nAverage score: {avg_score}",
@@ -1129,32 +1094,20 @@ No markdown. Be honest and specific.""",
     }
 
     return {
-        "session_id": session_id,
-        "role": session["role"],
-        "company": session["company"],
+        "role": role,
+        "company": company,
         "questions_answered": len(history),
         "average_score": avg_score,
         "scores_by_question": scores,
-        "summary": summary,
-        "full_history": history
+        "summary": summary
     }
 
-# ── SAVED JOBS ────────────────────────────────────────────────
-saved_store: dict = {}
-
-@app.post("/api/jobs/save")
-async def save_job(body: dict):
-    token = body.get("token","")
-    job   = body.get("job",{})
-    if not token or not job: raise HTTPException(400,"token and job required")
-    if token not in saved_store: saved_store[token] = []
-    if job.get("id") not in [j.get("id") for j in saved_store[token]]:
-        saved_store[token].append(job)
-    return {"saved":len(saved_store[token])}
-
-@app.get("/api/jobs/saved/{token}")
-async def get_saved(token: str):
-    return {"jobs":saved_store.get(token,[]),"total":len(saved_store.get(token,[]))}
+# NOTE: saved jobs used to be a server-side in-memory dict keyed by an
+# anonymous token — meaning every Railway redeploy silently wiped every
+# user's saved jobs with zero warning. That directly undermined the
+# "your preferences persist" design goal, so saved jobs now live entirely
+# in the browser's localStorage (same pattern as field/city/level/CV
+# text), which the frontend handles directly with zero backend calls.
 
 # ── CV REWRITER ───────────────────────────────────────────────
 @app.post("/api/cv/rewrite")
