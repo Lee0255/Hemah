@@ -154,7 +154,11 @@ input,textarea,select{font-family:'Inter',sans-serif;color:var(--text)}
 .job-type-badge i{font-size:14px;color:var(--text3)}
 .apply-btn{background:var(--accent);color:#fff;border:none;padding:6px 14px;border-radius:var(--r-sm);font-size:12px;font-weight:500;transition:opacity .15s;display:flex;align-items:center;gap:4px;white-space:nowrap}
 .apply-btn:hover{opacity:.85}
-.new-dot{position:absolute;top:12px;right:12px;background:var(--green);color:#000;font-size:9px;font-weight:700;padding:2px 7px;border-radius:20px;letter-spacing:.3px}
+.new-dot{position:absolute;top:12px;right:48px;background:var(--green);color:#000;font-size:9px;font-weight:700;padding:2px 7px;border-radius:20px;letter-spacing:.3px}
+.save-btn{position:absolute;top:10px;right:10px;width:28px;height:28px;border-radius:8px;background:var(--bg3);border:1px solid var(--border);color:var(--text3);display:flex;align-items:center;justify-content:center;transition:all .15s;z-index:2}
+.save-btn:hover{border-color:var(--accent-border);color:var(--accent)}
+.save-btn.saved{background:var(--accent-dim);border-color:var(--accent-border);color:var(--accent)}
+.save-btn i{font-size:15px}
 .src-badge{font-size:9px;color:var(--text3);margin-top:2px;display:flex;align-items:center;gap:3px}
 
 /* SKELETON */
@@ -463,6 +467,7 @@ input,textarea,select{font-family:'Inter',sans-serif;color:var(--text)}
         <button class="fbtn" onclick="filterJobs('remote',this)">Remote</button>
         <button class="fbtn" onclick="filterJobs('neom',this)">NEOM</button>
         <button class="fbtn" onclick="filterJobs('gov',this)">Government</button>
+        <button class="fbtn" onclick="filterJobs('saved',this)"><i class="ti ti-bookmark" style="font-size:12px;vertical-align:-1px;margin-right:3px"></i>Saved</button>
       </div>
 
       <div class="status-bar">
@@ -549,6 +554,7 @@ input,textarea,select{font-family:'Inter',sans-serif;color:var(--text)}
         <button class="fbtn" onclick="filterSalary('law',this)">Law</button>
         <button class="fbtn" onclick="filterSalary('media',this)">Media</button>
         <button class="fbtn" onclick="filterSalary('science',this)">Science</button>
+        <button class="fbtn" onclick="filterSalary('education',this)">Education</button>
         <button class="fbtn" onclick="filterSalary('ops',this)">Operations</button>
       </div>
       <div class="card" style="overflow-x:auto;margin-bottom:12px">
@@ -829,7 +835,8 @@ function filterCertsByPrefs(prefs){
   if(existing) existing.remove();
   if(matching.length > 0){
     const topFree = matching.filter(c=>c.free).slice(0,3);
-    certsTab.insertAdjacentHTML('afterbegin', `
+    const listCard = certsTab.querySelector('.card');
+    const bannerHtml = `
       <div id="cert-rec-banner" style="background:var(--accent-dim);border:1px solid var(--accent-border);border-radius:var(--r-sm);padding:10px 14px;margin-bottom:12px">
         <div style="font-size:11px;font-weight:600;color:var(--accent);text-transform:uppercase;letter-spacing:.7px;margin-bottom:6px">
           Recommended for ${prefs.field} · ${matching.length} certifications match your profile
@@ -838,7 +845,12 @@ function filterCertsByPrefs(prefs){
           Top free picks: ${topFree.map(c=>`<strong>${c.name}</strong> (${c.platform})`).join(' · ')}
         </div>
       </div>
-    `);
+    `;
+    if(listCard){
+      listCard.insertAdjacentHTML('beforebegin', bannerHtml);
+    } else {
+      certsTab.insertAdjacentHTML('beforeend', bannerHtml);
+    }
     // Auto-render matching certs
     renderCertList(matching);
     // Deselect all filter buttons
@@ -1016,8 +1028,16 @@ function renderSkeletons(){
 }
 
 function renderJobs(){
-  let list = [...allJobs];
-  if(jobFilter !== 'all') list = list.filter(j=>j.type===jobFilter);
+  let list;
+
+  if(jobFilter === 'saved'){
+    savedJobsView = getSavedJobs();
+    list = [...savedJobsView];
+  } else {
+    list = [...allJobs];
+    if(jobFilter !== 'all') list = list.filter(j=>j.type===jobFilter);
+  }
+
   if(searchQuery){
     const q = searchQuery.toLowerCase();
     list = list.filter(j=>
@@ -1030,16 +1050,26 @@ function renderJobs(){
   }
 
   const countEl = document.getElementById('job-count');
-  if(countEl) countEl.textContent = `${list.length} opportunities found`;
+  if(countEl) countEl.textContent = jobFilter === 'saved'
+    ? `${list.length} saved job${list.length!==1?'s':''}`
+    : `${list.length} opportunities found`;
 
   if(!list.length){
-    document.getElementById('jobs-list').innerHTML = `<div class="card" style="text-align:center;padding:32px 20px;color:var(--text2)"><i class="ti ti-search" style="font-size:28px;color:var(--text3);display:block;margin-bottom:10px"></i>No jobs match your filter. Try different keywords or use AI Search above.</div>`;
+    const emptyMsg = jobFilter === 'saved'
+      ? `<i class="ti ti-bookmark" style="font-size:28px;color:var(--text3);display:block;margin-bottom:10px"></i>No saved jobs yet. Tap the bookmark icon on any job to save it here — it stays saved even after you close the browser.`
+      : `<i class="ti ti-search" style="font-size:28px;color:var(--text3);display:block;margin-bottom:10px"></i>No jobs match your filter. Try different keywords or use AI Search above.`;
+    document.getElementById('jobs-list').innerHTML = `<div class="card" style="text-align:center;padding:32px 20px;color:var(--text2)">${emptyMsg}</div>`;
     return;
   }
 
-  document.getElementById('jobs-list').innerHTML = list.map(j=>`
+  document.getElementById('jobs-list').innerHTML = list.map(j=>{
+    const saved = isJobSaved(j.id);
+    return `
     <div class="job-card" onclick="${j.url && j.url!=='#' ? 'window.open(\''+j.url+'\',\'_blank\')' : ''}">
       ${j.isNew?'<div class="new-dot">NEW</div>':''}
+      <button class="save-btn ${saved?'saved':''}" onclick="event.stopPropagation();toggleSaveJob('${j.id}', this)" title="${saved?'Remove from saved':'Save this job'}">
+        <i class="ti ${saved?'ti-bookmark-filled':'ti-bookmark'}"></i>
+      </button>
       <div class="job-head">
         <div class="co-logo">${initials(j.company)}</div>
         <div style="flex:1;min-width:0">
@@ -1070,7 +1100,8 @@ function renderJobs(){
           : `<button class="apply-btn" style="opacity:.5;cursor:not-allowed" title="Direct link unavailable">No direct link</button>`
         }
       </div>
-    </div>`).join('');
+    </div>`;
+  }).join('');
 }
 
 /* ══════════════════════════
@@ -1192,11 +1223,15 @@ function renderCVResult(d){
   if(d.matched_jobs?.length){
     html += `<div class="cv-section" style="margin-top:14px"><div class="cv-section-title">Matching jobs from live feed</div>`;
     d.matched_jobs.forEach(j=>{
-      html += `<div class="job-card" onclick="window.open('${j.url||'#'}','_blank')" style="margin-bottom:8px;padding:10px 12px">
+      const hasUrl = j.url && j.url !== '#';
+      html += `<div class="job-card" ${hasUrl ? `onclick="window.open('${j.url}','_blank')"` : ''} style="margin-bottom:8px;padding:10px 12px">
         <div class="job-head" style="margin-bottom:6px">
           <div class="co-logo" style="width:32px;height:32px;font-size:11px">${initials(j.company)}</div>
           <div style="flex:1;min-width:0"><div class="jt" style="font-size:13px">${j.title}</div><div class="jc">${j.company} · ${j.location}</div></div>
-          <button class="apply-btn" style="font-size:11px;padding:4px 10px" onclick="event.stopPropagation();window.open('${j.url||'#'}','_blank')">Apply</button>
+          ${hasUrl
+            ? `<button class="apply-btn" style="font-size:11px;padding:4px 10px" onclick="event.stopPropagation();window.open('${j.url}','_blank')">Apply</button>`
+            : `<button class="apply-btn" style="font-size:11px;padding:4px 10px;opacity:.5;cursor:not-allowed" title="Direct link unavailable">No link</button>`
+          }
         </div></div>`;
     });
     html += '</div>';
@@ -1325,7 +1360,7 @@ function renderSalary(){
     ? currentSalaries
     : currentSalaries.filter(s=>(s.discipline||s.sector)===salaryFilter);
   if(!list.length){
-    document.getElementById('salary-table').innerHTML='<tr><td colspan="6" style="padding:20px;text-align:center;color:var(--text2)">No data for this discipline yet.</td></tr>';
+    document.getElementById('salary-table').innerHTML='<tr><td colspan="5" style="padding:20px;text-align:center;color:var(--text2)">No data for this discipline yet.</td></tr>';
     return;
   }
   const v2030Badge = r => r.vision2030
@@ -1513,36 +1548,41 @@ fetch(`${API}/api/health`).then(r=>r.json()).then(d=>{
 }).catch(()=>{
   toast('Backend not connected — using fallback data');
 });
-</script>
-</body>
-</html>
-<script>
+
 /* ══════════════════════════════════════
    SAVED JOBS
-   Anonymous token stored in localStorage — persists across sessions.
-   Server keeps saved jobs per token.
+   Lives entirely in localStorage — same pattern as preferences.
+   No backend call, no token, nothing that a redeploy can wipe.
 ══════════════════════════════════════ */
-function getToken(){
-  let t = localStorage.getItem('h_token');
-  if(!t){ t = 'anon_' + Math.random().toString(36).slice(2) + Date.now(); localStorage.setItem('h_token',t); }
-  return t;
+function getSavedJobs(){
+  try{ return JSON.parse(localStorage.getItem('h_saved_jobs') || '[]'); }
+  catch(e){ return []; }
 }
 
-async function saveJob(job, btn){
-  btn.disabled = true;
-  try{
-    await fetch(`${API}/api/jobs/save`, {
-      method:'POST', headers:{'Content-Type':'application/json'},
-      body: JSON.stringify({ token: getToken(), job })
-    });
-    btn.innerHTML = '<i class="ti ti-bookmark-filled"></i>';
-    btn.style.color = 'var(--accent)';
-    toast('Job saved','ok');
-  } catch(e){
-    btn.disabled = false;
-    toast('Could not save — check connection','err');
-  }
+function isJobSaved(jobId){
+  return getSavedJobs().some(j => j.id === jobId);
 }
+
+function toggleSaveJob(jobId, btn){
+  const saved = getSavedJobs();
+  const idx = saved.findIndex(j => j.id === jobId);
+  if(idx >= 0){
+    saved.splice(idx, 1);
+    localStorage.setItem('h_saved_jobs', JSON.stringify(saved));
+    if(btn){ btn.innerHTML = '<i class="ti ti-bookmark"></i>'; btn.classList.remove('saved'); }
+    toast('Removed from saved jobs', 'ok');
+  } else {
+    const job = allJobs.find(j => j.id === jobId) || (savedJobsView.find(j => j.id === jobId));
+    if(!job) return;
+    saved.push(job);
+    localStorage.setItem('h_saved_jobs', JSON.stringify(saved));
+    if(btn){ btn.innerHTML = '<i class="ti ti-bookmark-filled"></i>'; btn.classList.add('saved'); }
+    toast('Job saved — it stays saved even after you close the browser', 'ok');
+  }
+  if(jobFilter === 'saved') renderJobs();
+}
+
+let savedJobsView = [];
 
 /* ══════════════════════════════════════
    CAREER ROADMAP
@@ -1634,47 +1674,42 @@ function renderRoadmap(months){
 }
 
 /* ══════════════════════════════════════
-   INTERVIEW PREP
+   MOCK INTERVIEW SYSTEM
+   Fully stateless server-side by design: this frontend holds the
+   question pool and the growing answer history in memory, and sends
+   the relevant piece back on every call. The backend never stores a
+   session, so nothing can be silently lost between requests.
 ══════════════════════════════════════ */
-/* ═══════════════════════════════════════
-   STATEFUL MOCK INTERVIEW SYSTEM
-   One question at a time, real feedback,
-   full report at the end.
-═══════════════════════════════════════ */
-let interviewSessionId = null;
-let interviewTotalQ = 0;
-let interviewCurrentQ = 0;
+let interviewQuestionPool = [];
+let interviewIndex = 0;
+let interviewRole = '';
+let interviewCompany = '';
+let interviewLocalHistory = [];
 
 async function startInterview(){
-  const role    = (document.getElementById('interview-role')?.value || 'software engineer').trim();
-  const company = (document.getElementById('interview-company')?.value || 'Saudi tech company').trim();
+  interviewRole    = (document.getElementById('interview-role')?.value || 'software engineer').trim();
+  interviewCompany = (document.getElementById('interview-company')?.value || 'Saudi tech company').trim();
   const btn = document.querySelector('#interview-setup .primary-btn');
   if(btn){ btn.disabled=true; btn.innerHTML='<div class="dots"><div class="dot"></div><div class="dot"></div><div class="dot"></div></div>'; }
 
   try{
     const r = await fetch(`${API}/api/interview/start`,{
       method:'POST', headers:{'Content-Type':'application/json'},
-      body: JSON.stringify({ role, company, prefs: getPrefs() })
+      body: JSON.stringify({ role: interviewRole, company: interviewCompany, prefs: getPrefs() })
     });
     if(!r.ok) throw new Error(`HTTP ${r.status}`);
     const d = await r.json();
 
-    interviewSessionId = d.session_id;
-    interviewTotalQ    = d.total_questions;
-    interviewCurrentQ  = 1;
+    interviewQuestionPool = d.question_pool || [];
+    interviewIndex = 0;
+    interviewLocalHistory = [];
 
     document.getElementById('interview-setup').classList.add('hidden');
     document.getElementById('interview-active').classList.remove('hidden');
     document.getElementById('interview-feedback').classList.add('hidden');
 
-    showInterviewQuestion({
-      question_number: 1,
-      question: d.question,
-      type: d.type,
-      tip: d.tip
-    });
+    showInterviewQuestion();
     toast('Interview started — answer one question at a time', 'ok');
-
   } catch(e){
     console.error('Interview start error:', e);
     toast('Could not start interview — check backend connection', 'err');
@@ -1682,11 +1717,13 @@ async function startInterview(){
   if(btn){ btn.disabled=false; btn.innerHTML='<i class="ti ti-player-play"></i> Start mock interview'; }
 }
 
-function showInterviewQuestion(q){
-  interviewCurrentQ = q.question_number;
-  const pct = ((q.question_number-1) / interviewTotalQ) * 100;
+function showInterviewQuestion(){
+  const q = interviewQuestionPool[interviewIndex];
+  if(!q) return;
+  const total = interviewQuestionPool.length;
+  const pct = (interviewIndex / total) * 100;
 
-  document.getElementById('interview-progress-label').textContent = `Question ${q.question_number} of ${interviewTotalQ}`;
+  document.getElementById('interview-progress-label').textContent = `Question ${interviewIndex+1} of ${total}`;
   document.getElementById('interview-type-label').textContent = (q.type||'').toUpperCase();
   document.getElementById('interview-progress-fill').style.width = pct + '%';
   document.getElementById('interview-question-text').textContent = q.question;
@@ -1701,7 +1738,9 @@ async function submitAnswer(){
   const answer = (document.getElementById('interview-answer')?.value || '').trim();
   const wordCount = answer.split(/\s+/).filter(Boolean).length;
   if(wordCount < 8){ toast(`That's only ${wordCount} word${wordCount!==1?'s':''} — write at least 2-3 full sentences`, 'err'); return; }
-  if(!interviewSessionId){ toast('No active interview session', 'err'); return; }
+
+  const question = interviewQuestionPool[interviewIndex];
+  if(!question){ toast('No active question', 'err'); return; }
 
   const btn = document.getElementById('interview-submit-btn');
   btn.disabled=true; btn.innerHTML='<div class="dots"><div class="dot"></div><div class="dot"></div><div class="dot"></div></div>';
@@ -1709,38 +1748,28 @@ async function submitAnswer(){
   try{
     const r = await fetch(`${API}/api/interview/answer`,{
       method:'POST', headers:{'Content-Type':'application/json'},
-      body: JSON.stringify({ session_id: interviewSessionId, answer })
+      body: JSON.stringify({ question, answer, role: interviewRole, company: interviewCompany })
     });
 
     if(!r.ok){
       const errBody = await r.json().catch(()=>({detail:'Unknown error'}));
-      const msg = errBody.detail || `HTTP ${r.status}`;
-      if(r.status === 422){
-        // Low-effort answer rejected by backend — do NOT advance, let them retry
-        toast(msg, 'err');
-      } else if(r.status === 503){
-        // AI genuinely unavailable — be honest, let them retry, don't fake a score
-        toast(msg, 'err');
-      } else {
-        toast(msg, 'err');
-      }
+      toast(errBody.detail || `HTTP ${r.status}`, 'err');
       btn.disabled=false; btn.innerHTML='<i class="ti ti-send"></i> Submit answer';
       return;
     }
 
     const d = await r.json();
-
-    // Store in local history for review
     const fb = d.feedback || {};
+
     interviewLocalHistory.push({
-      question: document.getElementById('interview-question-text').textContent,
-      answer:   answer,
-      score:    fb.score || 0,
+      question: question.question,
+      question_type: question.type,
+      answer: answer,
+      score: fb.score || 0,
       strength: fb.strengths || '',
       improvement: fb.improvements || ''
     });
 
-    // Show feedback
     const fbEl = document.getElementById('interview-feedback');
     document.getElementById('feedback-score-ring').textContent = (fb.score||0) + '%';
     document.getElementById('feedback-strength').innerHTML = '<i class="ti ti-check" style="margin-right:4px"></i>' + (fb.strengths||'—');
@@ -1748,9 +1777,10 @@ async function submitAnswer(){
     document.getElementById('feedback-saudi').textContent = fb.saudi_context || '';
     fbEl.classList.remove('hidden');
 
-    // Update submit button to "Continue" — user controls the pace
     const submitBtn = document.getElementById('interview-submit-btn');
-    if(d.is_complete){
+    const isComplete = interviewIndex + 1 >= interviewQuestionPool.length;
+
+    if(isComplete){
       document.getElementById('interview-progress-fill').style.width = '100%';
       document.getElementById('interview-progress-label').textContent = 'Interview complete';
       submitBtn.innerHTML = '<i class="ti ti-trophy"></i> See my full report';
@@ -1758,10 +1788,11 @@ async function submitAnswer(){
     } else {
       submitBtn.innerHTML = '<i class="ti ti-arrow-right"></i> Next question';
       submitBtn.onclick = () => {
+        interviewIndex++;
         document.getElementById('interview-feedback').classList.add('hidden');
         const hist = document.getElementById('answer-history');
         if(hist && !hist.classList.contains('hidden')) renderAnswerHistory();
-        showInterviewQuestion(d.next_question);
+        showInterviewQuestion();
         submitBtn.innerHTML = '<i class="ti ti-send"></i> Submit answer';
         submitBtn.onclick = submitAnswer;
       };
@@ -1780,7 +1811,10 @@ async function loadInterviewResult(){
   resultsEl.innerHTML = '<div class="dots"><div class="dot"></div><div class="dot"></div><div class="dot"></div></div>';
 
   try{
-    const r = await fetch(`${API}/api/interview/result/${interviewSessionId}`);
+    const r = await fetch(`${API}/api/interview/result`, {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ role: interviewRole, company: interviewCompany, history: interviewLocalHistory })
+    });
     if(!r.ok) throw new Error(r.status);
     const d = await r.json();
     const s = d.summary || {};
@@ -1818,14 +1852,15 @@ async function loadInterviewResult(){
         <i class="ti ti-refresh"></i> Start new interview
       </button>`;
   } catch(e){
-    resultsEl.innerHTML = '<div class="card" style="color:var(--text2);padding:20px;text-align:center">Could not load results. Your answers were saved in this session.</div>';
+    resultsEl.innerHTML = '<div class="card" style="color:var(--text2);padding:20px;text-align:center">Could not load your report right now — your answers are still in memory, try again in a moment.</div>';
   }
 }
 
 function resetInterview(){
-  interviewSessionId = null;
-  interviewTotalQ = 0;
-  interviewCurrentQ = 0;
+  interviewQuestionPool = [];
+  interviewIndex = 0;
+  interviewRole = '';
+  interviewCompany = '';
   interviewLocalHistory = [];
   document.getElementById('interview-setup').classList.remove('hidden');
   document.getElementById('interview-active').classList.add('hidden');
@@ -1834,9 +1869,6 @@ function resetInterview(){
   const hist = document.getElementById('answer-history');
   if(hist) hist.classList.add('hidden');
 }
-
-// Client-side history for review
-let interviewLocalHistory = [];
 
 function toggleAnswerReview(){
   const panel = document.getElementById('answer-history');
@@ -1899,3 +1931,5 @@ async function rewriteSection(text, type){
 loadPromotions('all');
 
 </script>
+</body>
+</html>
