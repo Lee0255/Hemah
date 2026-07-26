@@ -7,6 +7,11 @@
 <link rel="preconnect" href="https://fonts.googleapis.com"/>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet"/>
 <link href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@latest/tabler-icons.min.css" rel="stylesheet"/>
+<!-- Real PDF/DOCX text extraction — previously the CV upload silently fed
+     raw binary data to the analyzer for these two file types, producing
+     garbage. pdf.js handles PDF text extraction; mammoth.js handles DOCX. -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
 :root{
@@ -54,8 +59,9 @@ input,textarea,select{font-family:'Inter',sans-serif;color:var(--text)}
 @keyframes pulse{0%,100%{opacity:1}50%{opacity:.4}}
 
 /* BOTTOM NAV */
-.bot-nav{display:none;position:fixed;bottom:0;left:0;right:0;height:var(--bot-nav-h);background:var(--bg2);border-top:1px solid var(--border);z-index:200;padding:0 2px;align-items:center;justify-content:space-around}
-.bot-tab{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;background:none;border:none;color:var(--text3);font-size:9px;font-weight:500;padding:8px 2px;transition:color .15s}
+.bot-nav{display:none;position:fixed;bottom:0;left:0;right:0;height:var(--bot-nav-h);background:var(--bg2);border-top:1px solid var(--border);z-index:200;padding:0 2px;align-items:center;overflow-x:auto;scrollbar-width:none}
+.bot-nav::-webkit-scrollbar{display:none}
+.bot-tab{flex:0 0 auto;min-width:64px;display:flex;flex-direction:column;align-items:center;gap:2px;background:none;border:none;color:var(--text3);font-size:9px;font-weight:500;padding:8px 4px;transition:color .15s}
 .bot-tab i{font-size:20px}
 .bot-tab.active{color:var(--accent)}
 
@@ -382,6 +388,7 @@ input,textarea,select{font-family:'Inter',sans-serif;color:var(--text)}
   <button class="bot-tab active" onclick="switchTab('jobs',this,true)"><i class="ti ti-briefcase"></i>Jobs</button>
   <button class="bot-tab" onclick="switchTab('promoted',this,true)"><i class="ti ti-trending-up"></i>Stories</button>
   <button class="bot-tab" onclick="switchTab('cv',this,true)"><i class="ti ti-file-text"></i>CV</button>
+  <button class="bot-tab" onclick="switchTab('certs',this,true)"><i class="ti ti-certificate"></i>Certs</button>
   <button class="bot-tab" onclick="switchTab('salary',this,true)"><i class="ti ti-coin"></i>Salary</button>
   <button class="bot-tab" onclick="switchTab('chat',this,true)"><i class="ti ti-message-circle"></i>Guide</button>
   <button class="bot-tab" onclick="switchTab('roadmap',this,true)"><i class="ti ti-map"></i>Roadmap</button>
@@ -594,7 +601,7 @@ input,textarea,select{font-family:'Inter',sans-serif;color:var(--text)}
         <span class="sec-sub">Personalised to Saudi Arabia</span>
       </div>
       <div style="display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap">
-        <input class="ai-in" id="roadmap-goal" placeholder="Your goal e.g. land a job at SDAIA, get promoted to senior engineer..." style="flex:1;min-width:200px"/>
+        <input class="ai-in" id="roadmap-goal" placeholder="Your goal e.g. land a job at SDAIA, get promoted to senior engineer..." style="flex:1;min-width:200px" onkeydown="if(event.key==='Enter')loadRoadmap()"/>
         <button class="ai-go" onclick="loadRoadmap()"><i class="ti ti-map"></i><span>Generate</span></button>
       </div>
       <div id="roadmap-container" style="padding:4px 0"></div>
@@ -610,8 +617,8 @@ input,textarea,select{font-family:'Inter',sans-serif;color:var(--text)}
       <!-- Setup -->
       <div id="interview-setup">
         <div style="display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap">
-          <input class="ai-in" id="interview-role" placeholder="Role e.g. Software Engineer, Product Manager..." style="flex:1;min-width:150px"/>
-          <input class="ai-in" id="interview-company" placeholder="Company e.g. SDAIA, STC, NEOM..." style="flex:1;min-width:150px"/>
+          <input class="ai-in" id="interview-role" placeholder="Role e.g. Software Engineer, Product Manager..." style="flex:1;min-width:150px" onkeydown="if(event.key==='Enter')startInterview()"/>
+          <input class="ai-in" id="interview-company" placeholder="Company e.g. SDAIA, STC, NEOM..." style="flex:1;min-width:150px" onkeydown="if(event.key==='Enter')startInterview()"/>
         </div>
         <button class="primary-btn" onclick="startInterview()">
           <i class="ti ti-player-play"></i> Start mock interview
@@ -875,7 +882,7 @@ function renderCertList(list){
           : '<span style="font-size:10px;color:var(--amber);background:rgba(251,191,36,.08);border:1px solid rgba(251,191,36,.2);border-radius:4px;padding:1px 6px;margin-top:2px;display:inline-block">Paid</span>'
         }
       </div>
-      <button class="cert-btn" onclick="window.open('${c.link}','_blank')">Open <i class="ti ti-external-link" style="font-size:11px"></i></button>
+      <button class="cert-btn" data-url="${escapeHtml(c.link)}" onclick="openJobUrl(this)">Open <i class="ti ti-external-link" style="font-size:11px"></i></button>
     </div>`).join('');
 }
 
@@ -918,6 +925,24 @@ function getPrefs(){
 }
 
 function initials(company){ return (company||'C').substring(0,2).toUpperCase(); }
+
+// Escapes untrusted content before inserting via innerHTML/insertAdjacentHTML.
+// Two real risk sources exist in this app: (1) chat messages — a user's own
+// typed text and the AI's reply were previously inserted raw, so typing
+// something like <img src=x onerror=alert(1)> would execute immediately;
+// (2) job listings — Jooble aggregates postings from across the web with
+// no content moderation Hemah controls, so a malicious listing title could
+// inject script into every visitor who searches and sees it. Both were
+// fixed by routing dynamic text through this before it hits the DOM.
+function escapeHtml(str){
+  if(str === null || str === undefined) return '';
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
 
 /* ══════════════════════════
    TAB SWITCHING
@@ -1027,6 +1052,20 @@ function renderSkeletons(){
     </div>`).join('');
 }
 
+// Reads a URL from a data-* attribute (safe: HTML-attribute-escaped, never
+// parsed as JS source) instead of the old pattern of concatenating a raw
+// URL string directly into an onclick="..." attribute. That old pattern
+// meant a malicious job listing URL — e.g. one containing a single quote
+// followed by JS, like x');alert(1);// — could break out of the string
+// and execute arbitrary script the moment the card rendered, since Jooble
+// aggregates listings from across the web with no moderation Hemah
+// controls. data-url sidesteps the whole bug class: it only ever needs
+// HTML-attribute escaping (handled by escapeHtml), never JS escaping.
+function openJobUrl(el){
+  const url = el.dataset.url;
+  if(url) window.open(url, '_blank');
+}
+
 function renderJobs(){
   let list;
 
@@ -1064,29 +1103,31 @@ function renderJobs(){
 
   document.getElementById('jobs-list').innerHTML = list.map(j=>{
     const saved = isJobSaved(j.id);
+    const hasUrl = j.url && j.url !== '#';
+    const safeUrl = escapeHtml(j.url || '');
     return `
-    <div class="job-card" onclick="${j.url && j.url!=='#' ? 'window.open(\''+j.url+'\',\'_blank\')' : ''}">
+    <div class="job-card" ${hasUrl ? `data-url="${safeUrl}" onclick="openJobUrl(this)"` : ''}>
       ${j.isNew?'<div class="new-dot">NEW</div>':''}
-      <button class="save-btn ${saved?'saved':''}" onclick="event.stopPropagation();toggleSaveJob('${j.id}', this)" title="${saved?'Remove from saved':'Save this job'}">
+      <button class="save-btn ${saved?'saved':''}" onclick="event.stopPropagation();toggleSaveJob('${escapeHtml(j.id)}', this)" title="${saved?'Remove from saved':'Save this job'}">
         <i class="ti ${saved?'ti-bookmark-filled':'ti-bookmark'}"></i>
       </button>
       <div class="job-head">
-        <div class="co-logo">${initials(j.company)}</div>
+        <div class="co-logo">${escapeHtml(initials(j.company))}</div>
         <div style="flex:1;min-width:0">
-          <div class="jt">${j.title}</div>
-          <div class="jc">${j.company} · ${j.location}</div>
+          <div class="jt">${escapeHtml(j.title)}</div>
+          <div class="jc">${escapeHtml(j.company)} · ${escapeHtml(j.location)}</div>
           <div class="src-badge">
             <i class="ti ti-circle-filled" style="font-size:6px;color:${j.has_direct_url?'var(--green)':`var(--text3)`}"></i>
-            ${j.source||'Hemah'}
+            ${escapeHtml(j.source||'Hemah')}
             ${j.has_direct_url ? '' : ' · no direct link'}
           </div>
         </div>
-        <div class="jp">${j.posted}</div>
+        <div class="jp">${escapeHtml(j.posted)}</div>
       </div>
-      ${j.snippet?`<div class="snippet">${j.snippet.substring(0,140)}${j.snippet.length>140?'…':''}</div>`:''}
+      ${j.snippet?`<div class="snippet">${escapeHtml(j.snippet.substring(0,140))}${j.snippet.length>140?'…':''}</div>`:''}
       <div class="tags">
-        ${(j.tags||[]).map(t=>`<span class="tag a">${t}</span>`).join('')}
-        <span class="tag g">${j.salary||'Competitive'}</span>
+        ${(j.tags||[]).map(t=>`<span class="tag a">${escapeHtml(t)}</span>`).join('')}
+        <span class="tag g">${escapeHtml(j.salary||'Competitive')}</span>
         ${j.type==='remote'?'<span class="tag b">Remote</span>':''}
         ${j.type==='intern'?'<span class="tag b">Internship</span>':''}
       </div>
@@ -1095,8 +1136,8 @@ function renderJobs(){
           <i class="ti ${j.type==='intern'?'ti-briefcase':j.type==='remote'?'ti-home':j.type==='neom'?'ti-building-skyscraper':j.type==='gov'?'ti-building-bank':'ti-briefcase'}"></i>
           <span>${j.type==='intern'?'Internship':j.type==='remote'?'Remote':j.type==='neom'?'NEOM':j.type==='gov'?'Government':'Full-time'}</span>
         </div>
-        ${j.url && j.url !== '#'
-          ? `<button class="apply-btn" onclick="event.stopPropagation();window.open('${j.url}','_blank')">Apply now <i class="ti ti-arrow-right" style="font-size:11px"></i></button>`
+        ${hasUrl
+          ? `<button class="apply-btn" data-url="${safeUrl}" onclick="event.stopPropagation();openJobUrl(this)">Apply now <i class="ti ti-arrow-right" style="font-size:11px"></i></button>`
           : `<button class="apply-btn" style="opacity:.5;cursor:not-allowed" title="Direct link unavailable">No direct link</button>`
         }
       </div>
@@ -1152,13 +1193,76 @@ function handleDrop(e){
 function handleCVFile(input){
   if(input.files[0]) loadFileText(input.files[0]);
 }
-function loadFileText(file){
-  const reader = new FileReader();
-  reader.onload = e => {
-    document.getElementById('cv-text').value = e.target.result;
+
+async function loadFileText(file){
+  const textarea = document.getElementById('cv-text');
+  const ext = (file.name.split('.').pop() || '').toLowerCase();
+  const MAX_BYTES = 5 * 1024 * 1024;
+
+  if(file.size > MAX_BYTES){
+    toast('File is larger than 5 MB — please upload a smaller file', 'err');
+    return;
+  }
+
+  textarea.value = 'Extracting text from ' + file.name + '...';
+  textarea.disabled = true;
+
+  try{
+    let text = '';
+
+    if(ext === 'txt'){
+      text = await file.text();
+
+    } else if(ext === 'pdf'){
+      if(typeof pdfjsLib === 'undefined'){
+        throw new Error('PDF reader failed to load — check your internet connection and try again, or paste your CV text directly.');
+      }
+      pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+      const buf = await file.arrayBuffer();
+      const pdf = await pdfjsLib.getDocument({ data: buf }).promise;
+      const pages = [];
+      for(let i = 1; i <= pdf.numPages; i++){
+        const page = await pdf.getPage(i);
+        const content = await page.getTextContent();
+        pages.push(content.items.map(it => it.str).join(' '));
+      }
+      text = pages.join('\n\n');
+
+    } else if(ext === 'docx'){
+      if(typeof mammoth === 'undefined'){
+        throw new Error('DOCX reader failed to load — check your internet connection and try again, or paste your CV text directly.');
+      }
+      const buf = await file.arrayBuffer();
+      const result = await mammoth.extractRawText({ arrayBuffer: buf });
+      text = result.value;
+
+    } else if(ext === 'doc'){
+      // mammoth only supports the modern .docx XML format, not the legacy
+      // binary .doc format — reading it as text would still produce garbage,
+      // so be upfront instead of pretending it worked.
+      throw new Error('Old .doc format is not supported for automatic extraction — please save your CV as .docx or .pdf, or paste the text directly below.');
+
+    } else {
+      throw new Error('Unsupported file type — please upload a .pdf, .docx, or .txt file.');
+    }
+
+    text = text.trim();
+    if(text.length < 50){
+      throw new Error('Could not extract readable text from this file — it may be a scanned image rather than real text. Please paste your CV text directly instead.');
+    }
+
+    textarea.disabled = false;
+    textarea.value = text;
+    localStorage.setItem('h_cv', text);
+    toast(`Extracted ${text.length.toLocaleString()} characters from ${file.name}`, 'ok');
     analyzeCV();
-  };
-  reader.readAsText(file);
+
+  } catch(err){
+    console.error('CV file extraction error:', err);
+    textarea.disabled = false;
+    textarea.value = '';
+    toast(err.message || 'Could not read this file — please paste your CV text instead', 'err');
+  }
 }
 
 async function analyzeCV(){
@@ -1224,12 +1328,13 @@ function renderCVResult(d){
     html += `<div class="cv-section" style="margin-top:14px"><div class="cv-section-title">Matching jobs from live feed</div>`;
     d.matched_jobs.forEach(j=>{
       const hasUrl = j.url && j.url !== '#';
-      html += `<div class="job-card" ${hasUrl ? `onclick="window.open('${j.url}','_blank')"` : ''} style="margin-bottom:8px;padding:10px 12px">
+      const safeUrl = escapeHtml(j.url || '');
+      html += `<div class="job-card" ${hasUrl ? `data-url="${safeUrl}" onclick="openJobUrl(this)"` : ''} style="margin-bottom:8px;padding:10px 12px">
         <div class="job-head" style="margin-bottom:6px">
-          <div class="co-logo" style="width:32px;height:32px;font-size:11px">${initials(j.company)}</div>
-          <div style="flex:1;min-width:0"><div class="jt" style="font-size:13px">${j.title}</div><div class="jc">${j.company} · ${j.location}</div></div>
+          <div class="co-logo" style="width:32px;height:32px;font-size:11px">${escapeHtml(initials(j.company))}</div>
+          <div style="flex:1;min-width:0"><div class="jt" style="font-size:13px">${escapeHtml(j.title)}</div><div class="jc">${escapeHtml(j.company)} · ${escapeHtml(j.location)}</div></div>
           ${hasUrl
-            ? `<button class="apply-btn" style="font-size:11px;padding:4px 10px" onclick="event.stopPropagation();window.open('${j.url}','_blank')">Apply</button>`
+            ? `<button class="apply-btn" data-url="${safeUrl}" style="font-size:11px;padding:4px 10px" onclick="event.stopPropagation();openJobUrl(this)">Apply</button>`
             : `<button class="apply-btn" style="font-size:11px;padding:4px 10px;opacity:.5;cursor:not-allowed" title="Direct link unavailable">No link</button>`
           }
         </div></div>`;
@@ -1430,7 +1535,7 @@ async function sendChat(){
 
 function addBubble(text, isUser){
   document.getElementById('chat-msgs').insertAdjacentHTML('beforeend',
-    `<div class="bubble ${isUser?'user':'ai'}">${text}</div>`);
+    `<div class="bubble ${isUser?'user':'ai'}">${escapeHtml(text)}</div>`);
 }
 function qa(q){ document.getElementById('chat-in').value=q; sendChat(); }
 
