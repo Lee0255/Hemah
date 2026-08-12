@@ -1,5 +1,6 @@
-# Hemah — همة  Backend API
-# FastAPI · Railway · Gemini 2.0 Flash (free)
+"""
+Hemah — همة  Backend API
+FastAPI · Railway · Gemini 2.0 Flash (free)
 
 Architecture:
   /api/jobs/search      — Jooble job feed (only source with real Saudi Arabia coverage) + curated fallback
