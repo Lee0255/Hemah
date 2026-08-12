@@ -1,22 +1,16 @@
 """
-Hemah — همة  Backend API
-FastAPI · Railway · Gemini 2.0 Flash (free)
+Hemah — همة Backend API
+FastAPI · Gemini 2.0 Flash (free)
 
 Architecture:
-  /api/jobs/search      — Jooble job feed (only source with real Saudi Arabia coverage) + curated fallback
+  /api/jobs/search      — Jooble job feed (Saudi Arabia coverage) + curated fallback
   /api/cv/analyze       — Gemini CV analysis with Saudi HR context
   /api/ai/chat          — stateless career guide chat
   /api/ai/jobs          — AI-interpreted job search
   /api/salaries         — comprehensive salary matrix (all disciplines)
-  /api/roadmap          — 12-month career roadmap (template-based, no Gemini call needed)
-  /api/interview/*      — mock interview, fully stateless (frontend holds question pool + history)
+  /api/roadmap          — 12-month career roadmap (template-based)
+  /api/interview/*      — mock interview, fully stateless
   /api/promotions       — curated promotion stories with verified timelines
-
-This backend is intentionally stateless everywhere except short-TTL caches
-(job results, Gemini response cache). All user-specific data — preferences,
-saved jobs, CV text, interview history — lives in the browser's localStorage.
-That means a Railway redeploy never silently erases anything a user has
-saved, which an earlier in-memory-dict design used to do.
 """
 
 import asyncio, os, time, hashlib, json, re
@@ -32,12 +26,25 @@ from cachetools import TTLCache
 load_dotenv()
 
 # ── ENV ───────────────────────────────────────────────────────
-# Note: Adzuna and Reed were removed — neither supports Saudi Arabia
-# job listings (Adzuna has no SA country endpoint; Reed is UK-only).
-# Jooble is the only source with genuine Saudi Arabia coverage.
-JOOBLE_KEY      = os.getenv("JOOBLE_KEY", "")
-GEMINI_API_KEY  = os.getenv("GEMINI_API_KEY", "")
-ALLOWED_ORIGINS = os.getenv("ALLOWED_ORIGINS", "*").split(",")
+JOOBLE_KEY = os.getenv("JOOBLE_KEY", "")
+GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
+ALLOWED_ORIGINS = [origin.strip() for origin in os.getenv("ALLOWED_ORIGINS", "*").split(",")]
+
+# ── APP INITIALIZATION ────────────────────────────────────────
+app = FastAPI(title="Hemah API", version="2.0.0")
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=ALLOWED_ORIGINS if ALLOWED_ORIGINS != ["*"] else ["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+# ── FRONTEND ROUTE ────────────────────────────────────────────
+@app.get("/", response_class=FileResponse)
+async def serve_frontend():
+    return FileResponse("hemah.html")
 
 # ── GEMINI ────────────────────────────────────────────────────
 gemini_model = None
@@ -53,10 +60,8 @@ else:
     print("Gemini: ✗ no key")
 
 # ── CACHE ─────────────────────────────────────────────────────
-job_cache       = TTLCache(maxsize=200, ttl=900)
-ai_cache        = TTLCache(maxsize=100, ttl=600)
-# Interview sessions stored in memory (keyed by session_id)
-# Structure: { session_id: { role, company, prefs, history: [{q,a,feedback}], q_index } }
+job_cache = TTLCache(maxsize=200, ttl=900)
+ai_cache = TTLCache(maxsize=100, ttl=600)
 
 # ── APP ───────────────────────────────────────────────────────
 app = FastAPI(title="Hemah API", version="2.0.0")
