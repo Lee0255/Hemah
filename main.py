@@ -40,15 +40,15 @@ app.add_middleware(
 )
 
 # ── GEMINI ────────────────────────────────────────────────────
-gemini_model = None
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.8-flash")
+gemini_client = None
 if GEMINI_API_KEY:
     try:
-        import google.generativeai as genai
-        genai.configure(api_key=GEMINI_API_KEY)
-        gemini_model = genai.GenerativeModel("gemini-2.0-flash")
-        print("Gemini: ✓ configured")
+        from google import genai
+        gemini_client = genai.Client(api_key=GEMINI_API_KEY)
+        print(f"Gemini: ✓ configured ({GEMINI_MODEL})")
     except Exception as e:
-        print(f"Gemini: ✗ {e}")
+        print(f"Gemini: ✗ client setup failed: {e}")
 else:
     print("Gemini: ✗ no key")
 
@@ -169,7 +169,7 @@ async def ai(system: str, user: str, expect_json=False, max_retries=2) -> str:
     """
     global _last_gemini_call
 
-    if not gemini_model:
+    if not gemini_client:
         return '{"error":"no_ai"}' if expect_json else "AI not configured — set GEMINI_API_KEY in Railway."
 
     # Cache ALL responses (both text and JSON) — identical requests within
@@ -189,9 +189,15 @@ async def ai(system: str, user: str, expect_json=False, max_retries=2) -> str:
 
         for attempt in range(max_retries + 1):
             try:
-                result = await asyncio.to_thread(gemini_model.generate_content, prompt)
+                result = await asyncio.to_thread(
+                    gemini_client.models.generate_content,
+                    model=GEMINI_MODEL,
+                    contents=prompt,
+                )
                 _last_gemini_call = asyncio.get_event_loop().time()
-                text = result.text.strip()
+                text = (result.text or "").strip()
+                if not text:
+                    raise RuntimeError("Gemini returned no text content")
                 text = re.sub(r'^```(?:json)?\s*', '', text, flags=re.MULTILINE)
                 text = re.sub(r'\s*```\s*$', '', text, flags=re.MULTILINE)
                 text = text.strip()
@@ -210,7 +216,7 @@ async def ai(system: str, user: str, expect_json=False, max_retries=2) -> str:
                         continue
                     msg = "Gemini free tier limit reached. Wait about 1 minute and try again."
                 elif "404" in err or "not found" in err.lower():
-                    msg = "Gemini model error — check GEMINI_API_KEY is valid at aistudio.google.com."
+                    msg = f"Gemini model {GEMINI_MODEL} is unavailable. Set GEMINI_MODEL to an active model."
                 elif "403" in err or "401" in err:
                     msg = "Gemini API key invalid — check GEMINI_API_KEY in Railway variables."
                 else:
@@ -551,7 +557,7 @@ async def root():
 
 @app.get("/api/health")
 async def health():
-    return {"status":"ok","timestamp":int(time.time()),"ai":bool(gemini_model),"jooble":bool(JOOBLE_KEY)}
+    return {"status":"ok","timestamp":int(time.time()),"ai":bool(gemini_client),"ai_model":GEMINI_MODEL,"jooble":bool(JOOBLE_KEY)}
 
 @app.post("/api/jobs/search")
 async def search_jobs_with_prefs(body: dict):
@@ -631,7 +637,7 @@ async def search_jobs_with_prefs(body: dict):
 @app.get("/status")
 async def status():
     return {"service":"Hemah API — همة","version":"2.0.0","status":"running",
-            "ai": bool(gemini_model), "jooble": bool(JOOBLE_KEY)}
+            "ai": bool(gemini_client), "ai_model": GEMINI_MODEL, "jooble": bool(JOOBLE_KEY)}
 
 # NOTE: an older GET /api/jobs/live endpoint used to live here, duplicating
 # POST /api/jobs/search below. The frontend only ever calls /api/jobs/search
@@ -1139,7 +1145,7 @@ async def serve_frontend():
 
 # ── STARTUP ───────────────────────────────────────────────────
 print("\n══ Hemah v2.0 Starting ══")
-print(f"  Gemini:  {'✓' if gemini_model else '✗ set GEMINI_API_KEY'}")
+print(f"  Gemini:  {'✓' if gemini_client else '✗ set GEMINI_API_KEY'}")
 print(f"  Jooble:  {'✓' if JOOBLE_KEY else '✗ set JOOBLE_KEY — only Saudi-supported job source'}")
 print(f"  Salary matrix: {len(SALARY_MATRIX)} roles across {len(set(s['discipline'] for s in SALARY_MATRIX))} disciplines")
 print(f"  Promotions: {len(PROMOTIONS)} verified stories")
