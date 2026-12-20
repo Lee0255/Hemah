@@ -32,19 +32,12 @@ ALLOWED_ORIGINS = [origin.strip() for origin in os.getenv("ALLOWED_ORIGINS", "*"
 
 # ── APP INITIALIZATION ────────────────────────────────────────
 app = FastAPI(title="Hemah API", version="2.0.0")
-
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=ALLOWED_ORIGINS if ALLOWED_ORIGINS != ["*"] else ["*"],
-    allow_credentials=True,
+    allow_origins=ALLOWED_ORIGINS,
     allow_methods=["*"],
     allow_headers=["*"],
 )
-
-# ── FRONTEND ROUTE ────────────────────────────────────────────
-@app.get("/", response_class=FileResponse)
-async def serve_frontend():
-    return FileResponse("hemah.html")
 
 # ── GEMINI ────────────────────────────────────────────────────
 gemini_model = None
@@ -63,14 +56,7 @@ else:
 job_cache = TTLCache(maxsize=200, ttl=900)
 ai_cache = TTLCache(maxsize=100, ttl=600)
 
-# ── APP ───────────────────────────────────────────────────────
-app = FastAPI(title="Hemah API", version="2.0.0")
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=ALLOWED_ORIGINS,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+# API routes are registered on the single app instance above.
 
 # ─────────────────────────────────────────────────────────────
 # UTILITIES
