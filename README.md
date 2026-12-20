@@ -28,7 +28,7 @@ Use Python 3.10 or later.
    ALLOWED_ORIGINS=http://localhost:8000
    ```
 
-   The AI and live job search features need their respective API keys. Without them, the app can still start, but those integrations will report as unavailable or use fallback data.
+   The AI model defaults to `gemini-3.8-flash`; override `GEMINI_MODEL` only with a model currently supported by Google. The AI and live job search features need their respective API keys. Without them, the app can still start, but those integrations will report as unavailable or use fallback data.
 
 4. Start the server:
 
