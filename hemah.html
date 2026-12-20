@@ -737,15 +737,9 @@ input,textarea,select{font-family:'Inter',sans-serif;color:var(--text)}
 </div>
 
 <script>
-/* ══════════════════════════
-   CONFIG — set your backend URL here
-   In production: your Railway URL e.g. https://hemah-backend.up.railway.app
-   In dev: http://localhost:8000
-══════════════════════════ */
-const API = (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
-  ? 'http://localhost:8000'
-  : 'https://sms-receptionist-production-7bb0.up.railway.app'; // ← replace with your Railway URL after deploy
-
+/* The frontend is served by FastAPI, so API calls use the same origin
+   in local development and when deployed. */
+const API = window.location.origin;
 
 /* ══════════════════════════
    STATE
