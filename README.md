@@ -38,6 +38,18 @@ Use Python 3.10 or later.
 
 5. Open [http://127.0.0.1:8000](http://127.0.0.1:8000). The root route redirects to `/app`; the frontend uses the same origin for API requests.
 
+## Free deployment with Render
+
+This repository includes `render.yaml` for a single Render web service. It serves both the frontend and API from one origin.
+
+1. Open Render's Blueprint deployment page and connect this repository.
+2. Select the `codex/fix-frontend-backend-connection` branch until these changes are merged.
+3. Enter your Gemini API key when Render requests the `GEMINI_API_KEY` value. Keep it in Render's environment settings; do not commit it to GitHub.
+4. You can leave `JOOBLE_KEY` blank if you do not have one. Job search uses fallback data without it.
+5. Deploy the Blueprint. After the service is live, open its Render URL.
+
+Render's free web service sleeps after 15 minutes without traffic and may take about a minute to wake. AI features also require a valid Gemini API key.
+
 ## API
 
 - `GET /api/health` — service and integration status
