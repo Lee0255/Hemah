@@ -1641,7 +1641,7 @@ if(prefs.field){
 // Check API health and show version
 fetch(`${API}/api/health`).then(r=>r.json()).then(d=>{
   if(d.status==='ok'){
-    const aiStatus = d.ai ? 'AI ready' : 'AI not configured';
+    const aiStatus = d.ai ? `AI key configured (${d.ai_model || 'Gemini'})` : 'AI not configured';
     toast(`Hemah v2 connected · ${aiStatus}`, 'ok');
   }
 }).catch(()=>{
