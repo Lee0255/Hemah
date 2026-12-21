@@ -906,29 +906,35 @@ def get_roadmap_template(field: str, city: str, level: str, goal: str) -> list:
         return personalised
     return []
 
+def _roadmap_goal_is_plausible(goal: str) -> bool:
+    """Reject obvious single-token gibberish before selecting a generic template."""
+    tokens = re.findall(r"[a-z]+", goal.lower())
+    known_targets = {
+        "accountant", "accounting", "analyst", "architect", "business", "career",
+        "cybersecurity", "data", "designer", "design", "developer", "doctor",
+        "engineer", "engineering", "finance", "graduate", "intern", "internship",
+        "lawyer", "manager", "marketing", "nurse", "product", "programmer",
+        "researcher", "scientist", "software", "specialist", "teacher", "technician",
+    }
+    return len(tokens) >= 2 or bool(set(tokens) & known_targets)
+
 @app.post("/api/roadmap")
 async def generate_roadmap(body: dict):
     prefs = body.get("prefs", {})
-    goal  = (body.get("goal") or "").strip()
+    goal = (body.get("goal") or "").strip()
 
     field = prefs.get("field") or "Computer Science"
-    city  = prefs.get("city") or "Riyadh"
+    city = prefs.get("city") or "Riyadh"
     level = prefs.get("level") or "Student"
 
-    if not goal or len(goal) < 5:
+    if goal and not _roadmap_goal_is_plausible(goal):
+        raise HTTPException(422, "That doesn't look like a career goal or target role. Try something like 'software engineer' or 'find an accounting internship'.")
+
+    if not goal:
         goal = f"Land a {field} job in {city} at a leading Saudi company"
 
-    # ── Templates cover every field now (specific + generic default) ──
-    # This means roadmap NEVER needs to call Gemini, which eliminates
-    # both the repetition risk and the rate-limit exposure for this feature.
     template = get_roadmap_template(field, city, level, goal)
-    if template:
-        return {"months": template, "source": "template", "field": field, "goal": goal}
-
-    # Should be unreachable since "default" template always matches,
-    # but keep a hard safety net just in case.
-    fallback = ROADMAP_TEMPLATES["default general other"]
-    return {"months": fallback, "source": "fallback", "field": field, "goal": goal}
+    return {"months": template, "source": "template", "field": field, "goal": goal}
 
 # ── INTERVIEW — STATEFUL MULTI-TURN (Task 4) ─────────────────
 @app.post("/api/interview/start")
