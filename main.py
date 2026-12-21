@@ -125,24 +125,24 @@ def normalize_job(job: dict, source: str) -> dict:
     raw_url = (job.get("link") or job.get("url") or "").strip()
 
     # Reject bare homepages — must have a path beyond just the domain
-    def is_direct_url(url: str) -> bool:
-        if not url or not url.startswith("http"):
+    def is_job_posting_url(url: str) -> bool:
+        if not url or not url.startswith(("http://", "https://")):
             return False
         from urllib.parse import urlparse
         parsed = urlparse(url)
         path = parsed.path.rstrip("/")
-        # Reject homepages and broad search pages: they do not identify one
-        # specific vacancy, even when the URL has a long path.
+        # Only link to a specific posting. Reject company homepages and
+        # broad search pages, including LinkedIn/Google job search results.
         if not path or len(path) < 4:
             return False
         segments = {part.lower() for part in path.split("/") if part}
-        if "search" in segments or "job-search" in segments or "jobs-search" in segments:
+        if any(part in segments for part in ("search", "jobs-search", "job-search", "careers")):
             return False
         if parsed.netloc.lower() == "career.elm.sa" and path.lower() == "/elm":
             return False
         return True
 
-    final_url = raw_url if is_direct_url(raw_url) else "#"
+    final_url = raw_url if is_job_posting_url(raw_url) else "#"
 
     return {
         "id":       f"{source[:2]}-{abs(hash(str(job.get('title','') + job.get('company',''))))}",
@@ -153,13 +153,13 @@ def normalize_job(job: dict, source: str) -> dict:
         "tags":     extract_tags(" ".join([
             job.get("title",""), job.get("snippet",""), job.get("description","")
         ])),
-        "salary":   job.get("salary") or job.get("salary_range") or "Competitive",
+        "salary":   job.get("salary") or job.get("salary_range") or "Salary not listed",
         "posted":   _format_date(job.get("updated") or job.get("created")),
         "url":      final_url,
         "source":   source,
         "snippet":  (job.get("snippet") or job.get("description") or "")[:200].strip(),
         "isNew":    True,
-        "has_direct_url": is_direct_url(raw_url),
+        "has_direct_url": is_job_posting_url(raw_url),
     }
 
 # ── GEMINI CALL ───────────────────────────────────────────────
@@ -563,10 +563,11 @@ async def fetch_jooble(client, query: str) -> list:
         return []
 
 async def fetch_jsearch(client, query: str, city: str = "") -> list:
-    """Return only JSearch results with an employer-direct application link."""
+    """Return specific job postings from JSearch, including job-board postings."""
     if not JSEARCH_API_KEY:
         return []
     try:
+        search_query = " ".join(part for part in [query, city or "Saudi Arabia"] if part).strip()
         response = await client.get(
             "https://jsearch.p.rapidapi.com/search",
             headers={
@@ -574,10 +575,10 @@ async def fetch_jsearch(client, query: str, city: str = "") -> list:
                 "X-RapidAPI-Key": JSEARCH_API_KEY,
             },
             params={
-                "query": f"{query} in {city or 'Saudi Arabia'}",
+                "query": search_query,
                 "country": "sa",
                 "page": "1",
-                "num_pages": "1",
+                "num_pages": "2",
                 "date_posted": "month",
             },
             timeout=15.0,
@@ -586,36 +587,40 @@ async def fetch_jsearch(client, query: str, city: str = "") -> list:
         data = response.json()
         jobs = []
         for item in data.get("data", []):
-            direct_url = item.get("job_apply_link") if item.get("job_apply_is_direct") is True else ""
-            if not direct_url:
-                direct_option = next(
-                    (option for option in item.get("apply_options", [])
-                     if option.get("is_direct") is True and option.get("apply_link")),
-                    None,
-                )
-                direct_url = direct_option.get("apply_link", "") if direct_option else ""
-            if not direct_url:
-                continue
+            options = item.get("apply_options") or []
+            direct_option = next((o for o in options if o.get("is_direct") is True and o.get("apply_link")), None)
+            any_option = next((o for o in options if o.get("apply_link")), None)
+            posting_url = (
+                (item.get("job_apply_link") if item.get("job_apply_is_direct") is True else "")
+                or (direct_option.get("apply_link") if direct_option else "")
+                or (any_option.get("apply_link") if any_option else "")
+                or item.get("job_apply_link")
+                or item.get("job_google_link")
+                or ""
+            )
+            salary = item.get("job_salary_string") or item.get("job_salary") or ""
+            minimum, maximum = item.get("job_min_salary"), item.get("job_max_salary")
+            if not salary and minimum is not None and maximum is not None:
+                currency = item.get("job_salary_currency") or "SAR"
+                period = (item.get("job_salary_period") or "month").lower()
+                salary = f"{minimum:,.0f}–{maximum:,.0f} {currency}/{period}"
             job = normalize_job({
                 "title": item.get("job_title") or "",
                 "company": item.get("employer_name") or "",
                 "location": item.get("job_location") or item.get("job_city") or "Saudi Arabia",
                 "snippet": item.get("job_description") or "",
-                "salary": item.get("job_salary_string") or "Competitive",
+                "salary": salary or "Salary not listed",
                 "updated": item.get("job_posted_at_datetime_utc") or item.get("job_posted_at"),
-                "link": direct_url,
+                "link": posting_url,
             }, "JSearch")
-            job["source"] = f"JSearch · {item.get('job_publisher') or 'Employer'}"
-            jobs.append(job)
+            if job["has_direct_url"]:
+                job["source"] = f"JSearch · {item.get('job_publisher') or 'Employer'}"
+                jobs.append(job)
         return jobs
     except Exception as e:
         # Do not print exception text: header errors can contain the secret value.
         print(f"JSearch request failed ({type(e).__name__})")
         return []
-
-# ─────────────────────────────────────────────────────────────
-# ROUTES
-# ─────────────────────────────────────────────────────────────
 
 @app.get("/")
 async def root():
