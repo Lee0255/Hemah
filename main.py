@@ -733,6 +733,24 @@ Required keys:
     return result
 
 # ── AI CHAT ───────────────────────────────────────────────────
+def offline_guide_reply(message: str, prefs: dict) -> str:
+    """Offer practical Saudi-market guidance when both Gemini models are unavailable."""
+    text = message.lower()
+    role = (prefs.get("target_role") or prefs.get("field") or "your target role").strip()
+    city = (prefs.get("city") or "Saudi Arabia").strip()
+    note = "The AI service is temporarily unavailable, so this is a quick guide rather than a personalized AI answer. "
+    if any(word in text for word in ["salary", "pay", "compensation", "wage"]):
+        return note + f"Open Hemah's Salary tab and compare the closest role and discipline for {city}. Treat the figures as benchmarks, then confirm the actual range, allowances, and seniority with current Saudi employer postings."
+    if any(word in text for word in ["cv", "resume", "curriculum"]):
+        return note + f"For a {role} application in Saudi Arabia, tailor your CV to the exact requirements in each employer posting, quantify achievements, and list only skills and credentials you can verify. Use Hemah's CV tab for a structured review."
+    if any(word in text for word in ["cert", "course", "training", "learn"]):
+        return note + f"Start with requirements repeated in current Saudi job postings for {role}. Compare courses with official provider information and check any HRDF or Saudi Digital Academy support directly before enrolling. Hemah's Certs tab can help you shortlist options."
+    if any(word in text for word in ["job", "opening", "vacancy", "hiring", "intern", "apply"]):
+        return note + f"Use Hemah's Jobs tab to search for {role} around {city}. Open each Saudi employer's posting to confirm the current qualifications, language, location, and application deadline."
+    if any(word in text for word in ["roadmap", "career", "promotion", "goal", "marketing", "manager", "engineer", "developer"]):
+        return note + f"For {role}, compare several current Saudi postings, note the skills and qualifications that repeat, then choose one verified gap to work on first. Hemah's Roadmap, Jobs, CV, and Certs tabs can support those steps."
+    return note + f"To ground advice in the Saudi market, share your target role and city. Compare current Saudi postings for that role and verify qualifications and hiring details directly with employers. Hemah's Jobs, CV, Certs, Salary, and Roadmap tabs remain available."
+
 @app.post("/api/ai/chat")
 async def ai_chat(body: dict):
     message = (body.get("message") or "").strip()
@@ -768,8 +786,11 @@ Mention HRDF or SDA funding when relevant. Current year is 2026.
 Prior conversation:\n{history_text}""",
         user=message + live_context
     )
+    offline = reply.startswith("Gemini is busy right now") or reply.startswith("AI temporarily unavailable")
+    if offline:
+        reply = offline_guide_reply(message, prefs)
 
-    return {"reply": reply, "searched_jobs": bool(live_context)}
+    return {"reply": reply, "searched_jobs": bool(live_context) and not offline, "ai_available": not offline}
 
 # ── SALARIES ──────────────────────────────────────────────────
 @app.get("/api/salaries")
