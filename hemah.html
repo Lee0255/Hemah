@@ -742,7 +742,7 @@ input,textarea,select{font-family:'Inter',sans-serif;color:var(--text)}
 ══════════════════════════ */
 const API = (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
   ? 'http://localhost:8000'
-  : 'https://sms-receptionist-production-7bb0.up.railway.app'; // ← replace with your Railway URL after deploy
+  : window.location.origin; // Use the API deployed alongside the Hemah site.
 
 
 /* ══════════════════════════
@@ -980,8 +980,8 @@ async function loadJobs(query=''){
     if(data.live_count > 0) toast(`${data.live_count} live jobs · scored for your profile`, 'ok');
   } catch(e) {
     console.warn('Backend error:', e.message);
-    allJobs = getFallbackJobs();
-    updateSrc('jooble', 'no_key');
+    allJobs = [];
+    updateSrc('jooble', 'error');
   }
   renderJobs();
 }
