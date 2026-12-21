@@ -130,8 +130,14 @@ def normalize_job(job: dict, source: str) -> dict:
         from urllib.parse import urlparse
         parsed = urlparse(url)
         path = parsed.path.rstrip("/")
-        # Reject if path is empty or just /en /ar etc
+        # Reject homepages and broad search pages: they do not identify one
+        # specific vacancy, even when the URL has a long path.
         if not path or len(path) < 4:
+            return False
+        segments = {part.lower() for part in path.split("/") if part}
+        if "search" in segments or "job-search" in segments or "jobs-search" in segments:
+            return False
+        if parsed.netloc.lower() == "career.elm.sa" and path.lower() == "/elm":
             return False
         return True
 
@@ -330,27 +336,22 @@ def score_match(job: dict, prefs: dict) -> int:
     return min(99, max(30, score))
 
 FALLBACK_JOBS = [
-    # NOTE on URLs: these are curated example roles, not scraped live postings,
-    # so a specific "deep link" to one job posting will inevitably go stale or
-    # 404 within weeks (confirmed happened with the old SDAIA and Elm links —
-    # SDAIA doesn't even host jobs at that path; they recruit via Jadarat).
-    # Instead, each URL points to a live LinkedIn search filtered by role +
-    # company + Saudi Arabia. This always resolves to real, current openings
-    # and never breaks, unlike a guessed one-off company subpage.
-    {"id":"f1","title":"Software Engineer Intern","company":"Saudi Aramco","location":"Dhahran","type":"intern","tags":["Python","SQL"],"salary":"4,500 SAR/mo","posted":"Today","url":"https://www.linkedin.com/jobs/search/?keywords=Software%20Engineer%20Intern%20Aramco&location=Saudi%20Arabia","source":"LinkedIn · Aramco","snippet":"Join the world's largest energy company as a software engineering intern.","isNew":True,"has_direct_url":True},
-    {"id":"f2","title":"AI / ML Engineer","company":"SDAIA","location":"Riyadh","type":"fulltime","tags":["ML","Python","AI"],"salary":"18,000–25,000 SAR","posted":"Today","url":"https://www.linkedin.com/jobs/search/?keywords=AI%20Engineer%20SDAIA&location=Saudi%20Arabia","source":"LinkedIn · SDAIA","snippet":"Build national AI infrastructure and Arabic NLP systems aligned with Vision 2030. SDAIA recruits via the Jadarat government platform.","isNew":True,"has_direct_url":True},
-    {"id":"f3","title":"Frontend Developer","company":"STC","location":"Riyadh · Remote","type":"remote","tags":["React","TypeScript"],"salary":"12,000–16,000 SAR","posted":"1d ago","url":"https://www.linkedin.com/jobs/search/?keywords=Frontend%20Developer%20STC&location=Saudi%20Arabia","source":"LinkedIn · STC","snippet":"Build consumer-facing digital products for Saudi Arabia's largest telecom operator.","isNew":False,"has_direct_url":True},
-    {"id":"f4","title":"Digital Experience Designer","company":"NEOM","location":"Tabuk","type":"neom","tags":["UI/UX","Figma"],"salary":"22,000–30,000 SAR","posted":"2d ago","url":"https://www.neom.com/en-us/careers/search","source":"NEOM Careers","snippet":"Shape the digital identity of the world's most ambitious smart city project.","isNew":False,"has_direct_url":True},
-    {"id":"f5","title":"Cybersecurity Analyst","company":"Elm Company","location":"Riyadh","type":"fulltime","tags":["Security","Cloud"],"salary":"15,000–20,000 SAR","posted":"3d ago","url":"https://career.elm.sa/elm/","source":"Elm Careers","snippet":"Protect Saudi Arabia's critical national digital infrastructure.","isNew":False,"has_direct_url":True},
-    {"id":"f6","title":"Cloud Solutions Intern","company":"AWS Saudi Arabia","location":"Riyadh","type":"intern","tags":["AWS","Cloud"],"salary":"5,000 SAR/mo","posted":"Today","url":"https://www.amazon.jobs/en/search?base_query=intern&loc_query=Saudi+Arabia","source":"Amazon Jobs","snippet":"Join the AWS team helping Saudi enterprises migrate to cloud infrastructure.","isNew":True,"has_direct_url":True},
-    {"id":"f7","title":"Data Analyst","company":"Al Rajhi Bank","location":"Riyadh","type":"fulltime","tags":["SQL","Python","Data"],"salary":"14,000–18,000 SAR","posted":"1d ago","url":"https://www.linkedin.com/jobs/search/?keywords=Data%20Analyst%20Al%20Rajhi%20Bank&location=Saudi%20Arabia","source":"LinkedIn · Al Rajhi","snippet":"Drive data-informed decisions at Saudi Arabia's largest Islamic bank.","isNew":False,"has_direct_url":True},
-    {"id":"f8","title":"NLP Engineer","company":"SDAIA","location":"Riyadh · Hybrid","type":"remote","tags":["AI","Python","NLP"],"salary":"20,000–26,000 SAR","posted":"Today","url":"https://www.linkedin.com/jobs/search/?keywords=NLP%20Engineer%20SDAIA&location=Saudi%20Arabia","source":"LinkedIn · SDAIA","snippet":"Build Arabic NLP and large language model systems for national AI programs.","isNew":True,"has_direct_url":True},
-    {"id":"f9","title":"Product Manager","company":"Noon","location":"Riyadh","type":"fulltime","tags":["Product","Data"],"salary":"20,000–28,000 SAR","posted":"4d ago","url":"https://www.linkedin.com/jobs/search/?keywords=Product%20Manager%20Noon&location=Saudi%20Arabia","source":"LinkedIn · Noon","snippet":"Lead product strategy for Saudi Arabia's leading e-commerce platform.","isNew":False,"has_direct_url":True},
-    {"id":"f10","title":"Cybersecurity Intern","company":"Saudi National Bank","location":"Riyadh","type":"intern","tags":["Security","Java"],"salary":"4,000 SAR/mo","posted":"Today","url":"https://www.linkedin.com/jobs/search/?keywords=Cybersecurity%20Intern%20Saudi%20National%20Bank&location=Saudi%20Arabia","source":"LinkedIn · SNB","snippet":"Build cybersecurity skills inside Saudi Arabia's largest bank.","isNew":True,"has_direct_url":True},
-    {"id":"f11","title":"Renewable Energy Engineer","company":"ACWA Power","location":"Riyadh","type":"fulltime","tags":["Data","Python"],"salary":"16,000–22,000 SAR","posted":"5d ago","url":"https://www.linkedin.com/jobs/search/?keywords=Renewable%20Energy%20Engineer%20ACWA%20Power&location=Saudi%20Arabia","source":"LinkedIn · ACWA Power","snippet":"Engineer utility-scale solar and wind projects across Saudi Arabia.","isNew":False,"has_direct_url":True},
-    {"id":"f12","title":"Government Relations Specialist","company":"NEOM","location":"Tabuk","type":"neom","tags":["Data"],"salary":"18,000–24,000 SAR","posted":"2d ago","url":"https://www.neom.com/en-us/careers/search","source":"NEOM Careers","snippet":"Navigate Saudi regulatory landscape for NEOM giga-projects.","isNew":False,"has_direct_url":True},
+    # These are illustrative listings used only when no live provider results
+    # are available. They have no verified individual posting URL, so the UI
+    # must not send applicants to a general search or company careers page.
+    {"id":"f1","title":"Software Engineer Intern","company":"Saudi Aramco","location":"Dhahran","type":"intern","tags":["Python","SQL"],"salary":"4,500 SAR/mo","posted":"Today","url":"#","source":"LinkedIn · Aramco","snippet":"Join the world's largest energy company as a software engineering intern.","isNew":True,"has_direct_url":False},
+    {"id":"f2","title":"AI / ML Engineer","company":"SDAIA","location":"Riyadh","type":"fulltime","tags":["ML","Python","AI"],"salary":"18,000–25,000 SAR","posted":"Today","url":"#","source":"LinkedIn · SDAIA","snippet":"Build national AI infrastructure and Arabic NLP systems aligned with Vision 2030. SDAIA recruits via the Jadarat government platform.","isNew":True,"has_direct_url":False},
+    {"id":"f3","title":"Frontend Developer","company":"STC","location":"Riyadh · Remote","type":"remote","tags":["React","TypeScript"],"salary":"12,000–16,000 SAR","posted":"1d ago","url":"#","source":"LinkedIn · STC","snippet":"Build consumer-facing digital products for Saudi Arabia's largest telecom operator.","isNew":False,"has_direct_url":False},
+    {"id":"f4","title":"Digital Experience Designer","company":"NEOM","location":"Tabuk","type":"neom","tags":["UI/UX","Figma"],"salary":"22,000–30,000 SAR","posted":"2d ago","url":"#","source":"NEOM Careers","snippet":"Shape the digital identity of the world's most ambitious smart city project.","isNew":False,"has_direct_url":False},
+    {"id":"f5","title":"Cybersecurity Analyst","company":"Elm Company","location":"Riyadh","type":"fulltime","tags":["Security","Cloud"],"salary":"15,000–20,000 SAR","posted":"3d ago","url":"#","source":"Elm Careers","snippet":"Protect Saudi Arabia's critical national digital infrastructure.","isNew":False,"has_direct_url":False},
+    {"id":"f6","title":"Cloud Solutions Intern","company":"AWS Saudi Arabia","location":"Riyadh","type":"intern","tags":["AWS","Cloud"],"salary":"5,000 SAR/mo","posted":"Today","url":"#","source":"Amazon Jobs","snippet":"Join the AWS team helping Saudi enterprises migrate to cloud infrastructure.","isNew":True,"has_direct_url":False},
+    {"id":"f7","title":"Data Analyst","company":"Al Rajhi Bank","location":"Riyadh","type":"fulltime","tags":["SQL","Python","Data"],"salary":"14,000–18,000 SAR","posted":"1d ago","url":"#","source":"LinkedIn · Al Rajhi","snippet":"Drive data-informed decisions at Saudi Arabia's largest Islamic bank.","isNew":False,"has_direct_url":False},
+    {"id":"f8","title":"NLP Engineer","company":"SDAIA","location":"Riyadh · Hybrid","type":"remote","tags":["AI","Python","NLP"],"salary":"20,000–26,000 SAR","posted":"Today","url":"#","source":"LinkedIn · SDAIA","snippet":"Build Arabic NLP and large language model systems for national AI programs.","isNew":True,"has_direct_url":False},
+    {"id":"f9","title":"Product Manager","company":"Noon","location":"Riyadh","type":"fulltime","tags":["Product","Data"],"salary":"20,000–28,000 SAR","posted":"4d ago","url":"#","source":"LinkedIn · Noon","snippet":"Lead product strategy for Saudi Arabia's leading e-commerce platform.","isNew":False,"has_direct_url":False},
+    {"id":"f10","title":"Cybersecurity Intern","company":"Saudi National Bank","location":"Riyadh","type":"intern","tags":["Security","Java"],"salary":"4,000 SAR/mo","posted":"Today","url":"#","source":"LinkedIn · SNB","snippet":"Build cybersecurity skills inside Saudi Arabia's largest bank.","isNew":True,"has_direct_url":False},
+    {"id":"f11","title":"Renewable Energy Engineer","company":"ACWA Power","location":"Riyadh","type":"fulltime","tags":["Data","Python"],"salary":"16,000–22,000 SAR","posted":"5d ago","url":"#","source":"LinkedIn · ACWA Power","snippet":"Engineer utility-scale solar and wind projects across Saudi Arabia.","isNew":False,"has_direct_url":False},
+    {"id":"f12","title":"Government Relations Specialist","company":"NEOM","location":"Tabuk","type":"neom","tags":["Data"],"salary":"18,000–24,000 SAR","posted":"2d ago","url":"#","source":"NEOM Careers","snippet":"Navigate Saudi regulatory landscape for NEOM giga-projects.","isNew":False,"has_direct_url":False},
 ]
-
 # ─────────────────────────────────────────────────────────────
 # DATA — COMPREHENSIVE SALARY MATRIX (Task 2)
 # Covers all major disciplines, not just tech
