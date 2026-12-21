@@ -46,7 +46,11 @@ gemini_client = None
 if GEMINI_API_KEY:
     try:
         from google import genai
-        gemini_client = genai.Client(api_key=GEMINI_API_KEY)
+        from google.genai import types
+        gemini_client = genai.Client(
+            api_key=GEMINI_API_KEY,
+            http_options=types.HttpOptions(timeout=12000),
+        )
         print(f"Gemini: ✓ configured ({GEMINI_MODEL})")
     except Exception as e:
         print(f"Gemini: ✗ client setup failed: {e}")
@@ -209,10 +213,13 @@ async def ai(system: str, user: str, expect_json=False, max_retries=2) -> str:
                 _last_gemini_call = asyncio.get_event_loop().time()
                 err = str(e)
                 print(f"Gemini attempt {attempt+1} ({active_model}): {err[:120]}")
-                if active_model == GEMINI_MODEL and GEMINI_FALLBACK_MODEL != GEMINI_MODEL and any(x in err.lower() for x in ["503", "unavailable", "429", "quota", "rate"]):
+                if active_model == GEMINI_MODEL and GEMINI_FALLBACK_MODEL != GEMINI_MODEL and any(x in err.lower() for x in ["503", "unavailable", "429", "quota", "rate", "timeout", "timed out"]):
                     active_model = GEMINI_FALLBACK_MODEL
                     print(f"Gemini primary busy; retrying with {active_model}")
                     continue
+                if active_model == GEMINI_FALLBACK_MODEL and any(x in err.lower() for x in ["503", "unavailable", "429", "quota", "rate", "timeout", "timed out"]):
+                    msg = "Gemini is busy right now. Please try again in a moment."
+                    return '{"error":"' + msg + '"}' if expect_json else msg
                 if attempt < max_retries and any(x in err.lower() for x in ["500","503","timeout"]):
                     await asyncio.sleep(2 ** attempt)
                     continue
