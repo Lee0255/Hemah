@@ -882,6 +882,49 @@ async def get_salaries(
     }
 
 # ── PROMOTIONS ────────────────────────────────────────────────
+@app.get("/api/salaries/estimate")
+async def estimate_salary(
+    job_title: str = Query(..., min_length=2, max_length=120),
+    location: str = Query("Saudi Arabia", min_length=2, max_length=120),
+    years_of_experience: str = "ALL",
+):
+    """Fetch a market salary estimate from JSearch's Glassdoor-backed data."""
+    if not JSEARCH_API_KEY:
+        raise HTTPException(503, "Salary estimates are unavailable because JSearch is not configured.")
+    title = job_title.strip()
+    place = location.strip()
+    ck = cache_key("salary-estimate", title.lower(), place.lower(), years_of_experience)
+    if ck in job_cache:
+        return job_cache[ck]
+    try:
+        async with httpx.AsyncClient(timeout=15.0) as client:
+            response = await client.get(
+                "https://jsearch.p.rapidapi.com/estimated-salary",
+                headers={
+                    "X-RapidAPI-Host": "jsearch.p.rapidapi.com",
+                    "X-RapidAPI-Key": JSEARCH_API_KEY,
+                },
+                params={
+                    "job_title": title,
+                    "location": place,
+                    "location_type": "CITY" if place.lower() not in ("saudi arabia", "ksa") else "COUNTRY",
+                    "years_of_experience": years_of_experience,
+                },
+            )
+            response.raise_for_status()
+            payload = response.json()
+        result = {
+            "job_title": title,
+            "location": place,
+            "estimates": payload.get("data", []),
+            "source": "JSearch salary estimates",
+        }
+        job_cache[ck] = result
+        return result
+    except Exception as e:
+        print(f"Salary estimate request failed ({type(e).__name__})")
+        raise HTTPException(502, "Salary estimate provider is temporarily unavailable.")
+
 @app.get("/api/promotions")
 async def get_promotions(sector: Optional[str] = None):
     data = PROMOTIONS if not sector or sector == "all" else [p for p in PROMOTIONS if p["sector"] == sector]
