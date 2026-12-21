@@ -569,7 +569,7 @@ async def fetch_jsearch(client, query: str, city: str = "") -> list:
     try:
         search_query = " ".join(part for part in [query, city or "Saudi Arabia"] if part).strip()
         response = await client.get(
-            "https://jsearch.p.rapidapi.com/search",
+            "https://jsearch.p.rapidapi.com/search-v2",
             headers={
                 "X-RapidAPI-Host": "jsearch.p.rapidapi.com",
                 "X-RapidAPI-Key": JSEARCH_API_KEY,
@@ -584,9 +584,11 @@ async def fetch_jsearch(client, query: str, city: str = "") -> list:
             timeout=15.0,
         )
         response.raise_for_status()
-        data = response.json()
+        payload = response.json()
+        raw_data = payload.get("data") or []
+        items = raw_data.get("jobs", []) if isinstance(raw_data, dict) else raw_data
         jobs = []
-        for item in data.get("data", []):
+        for item in items:
             options = item.get("apply_options") or []
             direct_option = next((o for o in options if o.get("is_direct") is True and o.get("apply_link")), None)
             any_option = next((o for o in options if o.get("apply_link")), None)
