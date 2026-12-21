@@ -41,6 +41,7 @@ app.add_middleware(
 
 # ── GEMINI ────────────────────────────────────────────────────
 GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.8-flash")
+GEMINI_FALLBACK_MODEL = os.getenv("GEMINI_FALLBACK_MODEL", "gemini-3.5-flash-lite")
 gemini_client = None
 if GEMINI_API_KEY:
     try:
@@ -187,11 +188,12 @@ async def ai(system: str, user: str, expect_json=False, max_retries=2) -> str:
         if wait > 0:
             await asyncio.sleep(wait)
 
+        active_model = GEMINI_MODEL
         for attempt in range(max_retries + 1):
             try:
                 result = await asyncio.to_thread(
                     gemini_client.models.generate_content,
-                    model=GEMINI_MODEL,
+                    model=active_model,
                     contents=prompt,
                 )
                 _last_gemini_call = asyncio.get_event_loop().time()
@@ -206,8 +208,12 @@ async def ai(system: str, user: str, expect_json=False, max_retries=2) -> str:
             except Exception as e:
                 _last_gemini_call = asyncio.get_event_loop().time()
                 err = str(e)
-                print(f"Gemini attempt {attempt+1}: {err[:120]}")
-                if attempt < max_retries and any(x in err for x in ["500","503","timeout"]):
+                print(f"Gemini attempt {attempt+1} ({active_model}): {err[:120]}")
+                if active_model == GEMINI_MODEL and GEMINI_FALLBACK_MODEL != GEMINI_MODEL and any(x in err.lower() for x in ["503", "unavailable", "429", "quota", "rate"]):
+                    active_model = GEMINI_FALLBACK_MODEL
+                    print(f"Gemini primary busy; retrying with {active_model}")
+                    continue
+                if attempt < max_retries and any(x in err.lower() for x in ["500","503","timeout"]):
                     await asyncio.sleep(2 ** attempt)
                     continue
                 if "429" in err or "quota" in err.lower() or "rate" in err.lower():
