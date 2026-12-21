@@ -1094,7 +1094,7 @@ function renderJobs(){
   if(!list.length){
     const emptyMsg = jobFilter === 'saved'
       ? `<i class="ti ti-bookmark" style="font-size:28px;color:var(--text3);display:block;margin-bottom:10px"></i>No saved jobs yet. Tap the bookmark icon on any job to save it here — it stays saved even after you close the browser.`
-      : `<i class="ti ti-search" style="font-size:28px;color:var(--text3);display:block;margin-bottom:10px"></i>No jobs match your filter. Try different keywords or use AI Search above.`;
+      : `<i class="ti ti-search" style="font-size:28px;color:var(--text3);display:block;margin-bottom:10px"></i>No live job postings are connected right now, so Hemah cannot show verified application links yet.`;
     document.getElementById('jobs-list').innerHTML = `<div class="card" style="text-align:center;padding:32px 20px;color:var(--text2)">${emptyMsg}</div>`;
     return;
   }
