@@ -13,7 +13,7 @@ Architecture:
   /api/promotions       — curated promotion stories with verified timelines
 """
 
-import asyncio, os, time, hashlib, json, re
+import asyncio, os, time, hashlib, json, re, difflib
 from datetime import datetime
 from typing import Optional
 from fastapi import FastAPI, Query, HTTPException
@@ -881,25 +881,40 @@ ROADMAP_TEMPLATES = {
 }
 
 def get_roadmap_template(field: str, city: str, level: str, goal: str) -> list:
-    """Return a pre-built roadmap if the field matches a template.
-    Uses word-boundary matching to avoid false positives
-    (e.g. "computer engineering" incorrectly matching "computer science")."""
-    f = field.lower().strip()
-    f_words = set(re.findall(r'\w+', f))
+    """Choose the closest career-area template using both profile and target goal."""
+    f_words = set(re.findall(r'\w+', field.lower().strip()))
+    goal_words = set(re.findall(r'\w+', goal.lower().strip()))
+    role_aliases = {
+        "manager": "management", "managerial": "management", "director": "management",
+        "marketer": "marketing", "markating": "marketing",
+        "developer": "computer", "programmer": "computer", "software": "computer",
+        "accountant": "finance", "accounting": "finance",
+        "nurse": "nursing", "doctor": "medicine", "pharmacist": "pharmacy",
+    }
+    goal_words.update(role_aliases[word] for word in tuple(goal_words) if word in role_aliases)
 
     best_match = None
     best_score = 0
     for key, months in ROADMAP_TEMPLATES.items():
         key_words = set(key.split())
-        overlap = len(f_words & key_words)
-        if overlap > best_score:
-            best_score = overlap
+        profile_score = len(f_words & key_words)
+        goal_score = 0
+        for word in goal_words:
+            if word in key_words:
+                goal_score += 4
+            elif len(word) >= 6:
+                closest = max((difflib.SequenceMatcher(None, word, candidate).ratio()
+                               for candidate in key_words), default=0)
+                if closest >= 0.78:
+                    goal_score += 3
+        score = profile_score + goal_score
+        if score > best_score:
+            best_score = score
             best_match = key
 
-    if best_match and best_score > 0:
-        months = ROADMAP_TEMPLATES[best_match]
+    if best_match:
         personalised = []
-        for m in months:
+        for m in ROADMAP_TEMPLATES[best_match]:
             pm = dict(m)
             pm["actions"] = [a.replace("Riyadh", city) if city else a for a in pm["actions"]]
             personalised.append(pm)
