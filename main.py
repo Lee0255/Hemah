@@ -914,9 +914,11 @@ def get_roadmap_template(field: str, city: str, level: str, goal: str) -> list:
 
     if best_match:
         personalised = []
-        for m in ROADMAP_TEMPLATES[best_match]:
+        for index, m in enumerate(ROADMAP_TEMPLATES[best_match]):
             pm = dict(m)
             pm["actions"] = [a.replace("Riyadh", city) if city else a for a in pm["actions"]]
+            if index == 0:
+                pm["actions"].insert(0, f"Target role: {goal}. Check current Saudi job postings for this role and note their actual requirements.")
             personalised.append(pm)
         return personalised
     return []
