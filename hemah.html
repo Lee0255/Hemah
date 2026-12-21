@@ -974,7 +974,7 @@ async function loadJobs(query=''){
     });
     if(!r.ok) throw new Error('API error '+r.status);
     const data = await r.json();
-    allJobs = data.jobs || [];
+    allJobs = (data.jobs || []).filter(job => job.has_direct_url && job.url && job.url !== '#');
     const s = data.sources || {};
     updateSrc('jooble', s.jooble);
     if(data.live_count > 0) toast(`${data.live_count} live jobs · scored for your profile`, 'ok');
