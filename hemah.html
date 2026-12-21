@@ -1167,12 +1167,13 @@ async function aiSearch(){
     if(!r.ok) throw new Error(r.status);
     const data = await r.json();
 
-    resultEl.innerHTML = `<strong style="color:var(--text)">${data.interpretation}</strong>`;
-
-    if(data.jobs?.length){
-      allJobs = data.jobs;
-      renderJobs();
-      resultEl.innerHTML += `<div style="margin-top:6px;font-size:11px;color:var(--accent)">${data.total} matching jobs loaded below</div>`;
+    resultEl.innerHTML = `<strong style="color:var(--text)">${escapeHtml(data.interpretation || '')}</strong>`;
+    // Replace the list even when the search returns zero results, so stale
+    // unrelated jobs never remain visible after a new query.
+    allJobs = (data.jobs || []).filter(job => job.url && job.url !== '#');
+    renderJobs();
+    if(allJobs.length){
+      resultEl.innerHTML += `<div style="margin-top:6px;font-size:11px;color:var(--accent)">${allJobs.length} matching jobs loaded below</div>`;
     }
   } catch(e){
     console.error('AI search error:', e);
