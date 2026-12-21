@@ -549,6 +549,15 @@ input,textarea,select{font-family:'Inter',sans-serif;color:var(--text)}
         <span class="sec-title">Saudi Market Salaries</span>
         <span class="sec-sub">2025 benchmarks · Riyadh baseline</span>
       </div>
+      <div class="card" style="margin-bottom:12px">
+        <div class="card-label">Live salary estimate · Glassdoor data</div>
+        <div class="ai-row">
+          <input class="ai-in" id="salary-query" value="Software Engineer" aria-label="Job title for salary estimate" placeholder="Job title"/>
+          <input class="ai-in" id="salary-location" value="Riyadh, Saudi Arabia" aria-label="Location for salary estimate" placeholder="City or country"/>
+          <button class="ai-go" onclick="estimateSalary()"><i class="ti ti-chart-bar"></i> Estimate</button>
+        </div>
+        <div id="salary-estimate-result" class="ai-result" aria-live="polite"></div>
+      </div>
       <div class="frow">
         <button class="fbtn on" onclick="filterSalary('all',this)">All</button>
         <button class="fbtn" onclick="filterSalary('tech',this)">Tech</button>
@@ -1431,6 +1440,36 @@ function filterCerts(f, btn){
 ══════════════════════════ */
 let currentSalaries = SALARIES_FALLBACK;
 let salaryFilter = 'all';
+
+async function estimateSalary(){
+  const title = document.getElementById('salary-query').value.trim();
+  const location = document.getElementById('salary-location').value.trim();
+  const result = document.getElementById('salary-estimate-result');
+  if(!title || !location){ result.textContent='Enter a role and location.'; result.classList.add('vis'); return; }
+  result.textContent='Loading salary estimates…'; result.classList.add('vis');
+  try{
+    const url = `${API}/api/salaries/estimate?job_title=${encodeURIComponent(title)}&location=${encodeURIComponent(location)}`;
+    const response = await fetch(url);
+    const payload = await response.json();
+    if(!response.ok) throw new Error(payload.detail || 'Salary estimates are temporarily unavailable.');
+    const estimates = payload.estimates || [];
+    if(!estimates.length){ result.textContent='No provider estimate found for this role and location yet.'; return; }
+    result.innerHTML = estimates.map(item=>{
+      const currency = item.salary_currency || 'SAR';
+      const money = value => Number.isFinite(Number(value))
+        ? new Intl.NumberFormat('en-SA',{style:'currency',currency,maximumFractionDigits:0}).format(Number(value))
+        : '';
+      const low = money(item.min_salary), mid = money(item.median_salary), high = money(item.max_salary);
+      const band = low && high ? `${escapeHtml(low)}–${escapeHtml(high)}` : escapeHtml(mid || 'Estimate unavailable');
+      const period = escapeHtml((item.salary_period || '').toLowerCase());
+      const publisher = escapeHtml(item.publisher_name || payload.source || 'Provider');
+      const n = item.salary_count ? ` · based on ${Number(item.salary_count).toLocaleString()} reports` : '';
+      return `<div style="margin-bottom:6px"><strong>${band}</strong>${period ? ` per ${period}` : ''}${mid ? ` · median ${escapeHtml(mid)}` : ''}<br><span style="color:var(--text3)">${publisher}${n}</span></div>`;
+    }).join('');
+  }catch(error){
+    result.textContent=error.message || 'Salary estimates are temporarily unavailable.';
+  }
+}
 
 async function loadSalaries(){
   try{
