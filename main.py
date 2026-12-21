@@ -27,7 +27,7 @@ load_dotenv()
 
 # ── ENV ───────────────────────────────────────────────────────
 JOOBLE_KEY = os.getenv("JOOBLE_KEY", "")
-JSEARCH_API_KEY = os.getenv("JSEARCH_API_KEY", "")
+JSEARCH_API_KEY = os.getenv("JSEARCH_API_KEY", "").strip()
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
 ALLOWED_ORIGINS = [origin.strip() for origin in os.getenv("ALLOWED_ORIGINS", "*").split(",")]
 
@@ -609,7 +609,8 @@ async def fetch_jsearch(client, query: str, city: str = "") -> list:
             jobs.append(job)
         return jobs
     except Exception as e:
-        print(f"JSearch error: {e}")
+        # Do not print exception text: header errors can contain the secret value.
+        print(f"JSearch request failed ({type(e).__name__})")
         return []
 
 # ─────────────────────────────────────────────────────────────
