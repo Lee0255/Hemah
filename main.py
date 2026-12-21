@@ -732,25 +732,72 @@ async def ai_job_search(body: dict):
     if not query:
         raise HTTPException(400, "query required")
 
-    ck = cache_key("ai_jobs", query, prefs.get("field",""), prefs.get("city",""))
+    ck = cache_key("ai_jobs", query.lower(), prefs.get("city", ""))
     if ck in ai_cache:
         return ai_cache[ck]
 
-    interpretation = await ai(
-        system=f"""Saudi job search assistant for Hemah. Write exactly 2 sentences:
-1. What kind of role the user wants.
-2. Which Saudi companies or sectors are best for this right now.
-Be specific. No emojis. Field: "{prefs.get('field','unknown')}", City: "{prefs.get('city','unknown')}".""",
-        user=f"Search: {query}"
-    )
+    stop_words = {
+        "i", "am", "looking", "for", "a", "an", "the", "find", "me", "want",
+        "to", "get", "search", "job", "jobs", "role", "roles", "position",
+        "positions", "in", "at", "near", "around", "saudi", "arabia", "ksa",
+        "riyadh", "jeddah", "dammam", "khobar", "today", "right", "now",
+        "current", "openings", "opportunities", "please", "work", "with",
+        "remote", "hybrid", "internship", "internships", "intern", "graduate",
+        "junior", "senior", "entry", "level",
+    }
+    terms = [term for term in re.findall(r"[a-z]+", query.lower()) if term not in stop_words]
+    aliases = {
+        "nurse": {"nurse", "nurses", "nursing", "rn", "midwife", "midwives"},
+        "nursing": {"nurse", "nurses", "nursing", "rn", "midwife", "midwives"},
+        "cyber": {"cyber", "cybersecurity", "security"},
+        "cybersecurity": {"cyber", "cybersecurity", "security"},
+        "software": {"software", "developer", "programmer"},
+        "developer": {"software", "developer", "programmer"},
+        "accounting": {"accountant", "accounting"},
+        "accountant": {"accountant", "accounting"},
+        "physician": {"physician", "doctor", "medical doctor"},
+        "doctor": {"physician", "doctor", "medical doctor"},
+    }
 
     async with httpx.AsyncClient() as client:
-        jooble_jobs = await fetch_jooble(client, query + " Saudi Arabia")
-    jobs = jooble_jobs or []
-    if not jobs:
-        jobs = FALLBACK_JOBS[:6]
+        results = await asyncio.gather(
+            fetch_jooble(client, f"{query} Saudi Arabia"),
+            fetch_jsearch(client, query, prefs.get("city", "")),
+            return_exceptions=True,
+        )
+    jobs = []
+    seen = set()
+    for result in results:
+        if not isinstance(result, list):
+            continue
+        for job in result:
+            title_words = set(re.findall(r"[a-z0-9]+", (job.get("title") or "").lower()))
+            title_text = " ".join(title_words)
+            if terms:
+                matched = []
+                for term in terms:
+                    variants = aliases.get(term, {term})
+                    matched.append(any(
+                        variant in title_words or variant in title_text
+                        for variant in variants
+                    ))
+                # Require the searched role words in the job title so unrelated
+                # provider results cannot masquerade as a successful search.
+                if not all(matched):
+                    continue
+            key = f"{(job.get('title') or '').lower()}|{(job.get('company') or '').lower()}"
+            if key not in seen and job.get("url") and job["url"] != "#":
+                seen.add(key)
+                jobs.append(job)
 
-    response = {"interpretation": interpretation, "jobs": jobs[:15], "total": len(jobs)}
+    response = {
+        "interpretation": (
+            f"Live Saudi listings matching “{query}”."
+            if jobs else f"No live Saudi postings matched “{query}”. Try another role or location."
+        ),
+        "jobs": jobs[:20],
+        "total": len(jobs),
+    }
     ai_cache[ck] = response
     return response
 
