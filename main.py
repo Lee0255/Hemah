@@ -139,8 +139,13 @@ def normalize_job(job: dict, source: str) -> dict:
         from urllib.parse import urlparse
         parsed = urlparse(url)
         path = parsed.path.rstrip("/")
-        # Reject if path is empty or just /en /ar etc
+        # Broad search pages do not identify one specific vacancy.
         if not path or len(path) < 4:
+            return False
+        segments = {part.lower() for part in path.split("/") if part}
+        if "search" in segments or "job-search" in segments or "jobs-search" in segments:
+            return False
+        if parsed.netloc.lower() == "career.elm.sa" and path.lower() == "/elm":
             return False
         return True
 
@@ -603,7 +608,7 @@ async def search_jobs_with_prefs(body: dict):
 
     # Merge with fallback
     seen, merged = set(), []
-    for job in live_jobs + FALLBACK_JOBS:
+    for job in live_jobs:
         k = f"{(job.get('title','') or '').lower()[:40]}|{(job.get('company','') or '').lower()[:30]}"
         if k not in seen:
             seen.add(k)
