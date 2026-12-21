@@ -778,7 +778,7 @@ async def ai_job_search(body: dict):
                 for term in terms:
                     variants = aliases.get(term, {term})
                     matched.append(any(
-                        variant in title_words or variant in title_text
+                        (variant in title_words) if " " not in variant else (variant in title_text)
                         for variant in variants
                     ))
                 # Require the searched role words in the job title so unrelated
