@@ -1690,14 +1690,9 @@ async function loadRoadmap(){
   const container = document.getElementById('roadmap-container');
   if(!container) return;
 
-  // Validate goal input — never send empty
   const goalInput = document.getElementById('roadmap-goal');
   const prefs = getPrefs();
-  let goal = (goalInput?.value || '').trim();
-  if(goal.length < 5){
-    goal = `Land a ${prefs.field || 'tech'} job at a Vision 2030 company in ${prefs.city || 'Riyadh'}`;
-    if(goalInput) goalInput.value = goal;
-  }
+  const goal = (goalInput?.value || '').trim();
 
   container.innerHTML = '<div class="dots"><div class="dot"></div><div class="dot"></div><div class="dot"></div></div>';
 
@@ -1707,35 +1702,18 @@ async function loadRoadmap(){
       headers:{'Content-Type':'application/json'},
       body: JSON.stringify({ prefs, goal })
     });
-    if(!r.ok) throw new Error(`HTTP ${r.status}`);
-    const d = await r.json();
+    const d = await r.json().catch(()=>({}));
+    if(!r.ok){
+      throw new Error(d.detail || d.error || `HTTP ${r.status}`);
+    }
     if(d.error && !d.months){
-      container.innerHTML = `<div class="card" style="color:var(--red);font-size:13px;padding:16px">${d.error}</div>`;
+      container.innerHTML = `<div class="card" style="color:var(--red);font-size:13px;padding:16px">${escapeHtml(d.error)}</div>`;
       return;
     }
-    const months = d.months || [];
-    // Show source note
-    if(d.source === 'template'){
-      container.insertAdjacentHTML('beforebegin', `<div style="font-size:11px;color:var(--text3);margin-bottom:8px;padding:6px 10px;background:var(--bg3);border-radius:var(--r-sm)">Pre-built roadmap for ${d.field} · tailored to Saudi market. Generating AI version may take a moment.</div>`);
-    }
-    renderRoadmap(months);
+    renderRoadmap(d.months || []);
   } catch(e){
     console.error('Roadmap error:', e);
-    // Never show empty — render a generic roadmap
-    renderRoadmap([
-      {month:1,title:'Assess and plan',actions:['Audit your current skills against job descriptions','Set up profiles on Jadara, Bayt, and LinkedIn Saudi Arabia'],resources:['Saudi Digital Academy (sda.edu.sa)'],milestone:'Clear list of skill gaps and 3 target companies identified'},
-      {month:2,title:'Start first certification',actions:['Enroll in one HRDF-funded program','Complete at least 2 modules'],resources:['HRDF (hrdf.org.sa)'],milestone:'Certification 25% complete'},
-      {month:3,title:'Build portfolio',actions:['Complete one real project using target skills','Document it on GitHub or a portfolio site'],resources:['Coursera via SDA'],milestone:'One project live and documented'},
-      {month:4,title:'Network actively',actions:['Connect with 10 professionals in target sector on LinkedIn','Attend one Saudi tech or industry event'],resources:['LinkedIn Saudi Arabia'],milestone:'5 genuine connections made'},
-      {month:5,title:'First applications',actions:['Apply to 5 positions per week','Tailor CV for each role — use Hemah CV Analyzer'],resources:['Bayt.com Saudi Arabia'],milestone:'First interview secured'},
-      {month:6,title:'Interview preparation',actions:['Complete 3 mock interviews using Hemah Interview Prep','Research target companies thoroughly'],resources:['Hemah Interview tool'],milestone:'Confident in answering top 10 Saudi interview questions'},
-      {month:7,title:'Complete certification',actions:['Finish and obtain certification','Add it to CV and LinkedIn'],resources:['HRDF or SDA program'],milestone:'Certification earned and added to profile'},
-      {month:8,title:'Referrals and wasta',actions:['Ask connections for internal referrals','Request informational interviews at target companies'],resources:['LinkedIn Saudi Arabia'],milestone:'One internal referral obtained'},
-      {month:9,title:'Negotiate and evaluate',actions:['Negotiate any offers using Hemah salary benchmarks','Compare total compensation including allowances'],resources:['Hemah Salary Matrix'],milestone:'Offer in hand or shortlisted at 2+ companies'},
-      {month:10,title:'Accept or keep pushing',actions:['Accept best offer or expand application to new companies','Request feedback from any rejections'],resources:['Bayt.com Saudi Arabia'],milestone:'Decision made'},
-      {month:11,title:'Onboard successfully',actions:['Prepare for first 90 days','Research company culture and key stakeholders'],resources:['Company careers page'],milestone:'First day complete'},
-      {month:12,title:'Establish yourself',actions:['Deliver one visible win in first 90 days','Ask for feedback from your manager at 3 months'],resources:['Saudi Digital Academy'],milestone:'Positive 3-month review secured'},
-    ]);
+    container.innerHTML = `<div class="card" style="color:var(--text2);font-size:13px;padding:16px">${escapeHtml(e.message || 'Could not generate a roadmap. Please try again.')}</div>`;
   }
 }
 
