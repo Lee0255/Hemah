@@ -27,6 +27,7 @@ load_dotenv()
 
 # ── ENV ───────────────────────────────────────────────────────
 JOOBLE_KEY = os.getenv("JOOBLE_KEY", "")
+JSEARCH_API_KEY = os.getenv("JSEARCH_API_KEY", "")
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
 ALLOWED_ORIGINS = [origin.strip() for origin in os.getenv("ALLOWED_ORIGINS", "*").split(",")]
 
@@ -561,6 +562,56 @@ async def fetch_jooble(client, query: str) -> list:
         print(f"Jooble error: {e}")
         return []
 
+async def fetch_jsearch(client, query: str, city: str = "") -> list:
+    """Return only JSearch results with an employer-direct application link."""
+    if not JSEARCH_API_KEY:
+        return []
+    try:
+        response = await client.get(
+            "https://jsearch.p.rapidapi.com/search",
+            headers={
+                "X-RapidAPI-Host": "jsearch.p.rapidapi.com",
+                "X-RapidAPI-Key": JSEARCH_API_KEY,
+            },
+            params={
+                "query": f"{query} in {city or 'Saudi Arabia'}",
+                "country": "sa",
+                "page": "1",
+                "num_pages": "1",
+                "date_posted": "month",
+            },
+            timeout=15.0,
+        )
+        response.raise_for_status()
+        data = response.json()
+        jobs = []
+        for item in data.get("data", []):
+            direct_url = item.get("job_apply_link") if item.get("job_apply_is_direct") is True else ""
+            if not direct_url:
+                direct_option = next(
+                    (option for option in item.get("apply_options", [])
+                     if option.get("is_direct") is True and option.get("apply_link")),
+                    None,
+                )
+                direct_url = direct_option.get("apply_link", "") if direct_option else ""
+            if not direct_url:
+                continue
+            job = normalize_job({
+                "title": item.get("job_title") or "",
+                "company": item.get("employer_name") or "",
+                "location": item.get("job_location") or item.get("job_city") or "Saudi Arabia",
+                "snippet": item.get("job_description") or "",
+                "salary": item.get("job_salary_string") or "Competitive",
+                "updated": item.get("job_posted_at_datetime_utc") or item.get("job_posted_at"),
+                "link": direct_url,
+            }, "JSearch")
+            job["source"] = f"JSearch · {item.get('job_publisher') or 'Employer'}"
+            jobs.append(job)
+        return jobs
+    except Exception as e:
+        print(f"JSearch error: {e}")
+        return []
+
 # ─────────────────────────────────────────────────────────────
 # ROUTES
 # ─────────────────────────────────────────────────────────────
@@ -571,7 +622,7 @@ async def root():
 
 @app.get("/api/health")
 async def health():
-    return {"status":"ok","timestamp":int(time.time()),"ai":bool(gemini_client),"ai_model":GEMINI_MODEL,"jooble":bool(JOOBLE_KEY)}
+    return {"status":"ok","timestamp":int(time.time()),"ai":bool(gemini_client),"ai_model":GEMINI_MODEL,"jooble":bool(JOOBLE_KEY),"jsearch":bool(JSEARCH_API_KEY)}
 
 @app.post("/api/jobs/search")
 async def search_jobs_with_prefs(body: dict):
@@ -598,18 +649,24 @@ async def search_jobs_with_prefs(body: dict):
     async with httpx.AsyncClient() as client:
         results = await asyncio.gather(
             fetch_jooble(client, f"{q} {city or 'Saudi Arabia'}"),
+            fetch_jsearch(client, q, city),
             return_exceptions=True
         )
     sources = {}
-    for name, result in zip(["jooble"], results):
+    for name, result, configured in zip(
+        ["jooble", "jsearch"], results, [bool(JOOBLE_KEY), bool(JSEARCH_API_KEY)]
+    ):
         if isinstance(result, list) and result:
-            live_jobs.extend(result); sources[name] = f"{len(result)} jobs"
+            live_jobs.extend(result)
+            sources[name] = f"{len(result)} jobs"
+        elif isinstance(result, Exception):
+            sources[name] = "error"
         else:
-            sources[name] = "error" if isinstance(result, Exception) else "no_key"
+            sources[name] = "0 jobs" if configured else "no_key"
 
     # Merge with fallback
     seen, merged = set(), []
-    for job in live_jobs + FALLBACK_JOBS:
+    for job in live_jobs:
         k = f"{(job.get('title','') or '').lower()[:40]}|{(job.get('company','') or '').lower()[:30]}"
         if k not in seen:
             seen.add(k)
@@ -651,7 +708,7 @@ async def search_jobs_with_prefs(body: dict):
 @app.get("/status")
 async def status():
     return {"service":"Hemah API — همة","version":"2.0.0","status":"running",
-            "ai": bool(gemini_client), "ai_model": GEMINI_MODEL, "jooble": bool(JOOBLE_KEY)}
+            "ai": bool(gemini_client), "ai_model": GEMINI_MODEL, "jooble": bool(JOOBLE_KEY), "jsearch": bool(JSEARCH_API_KEY)}
 
 # NOTE: an older GET /api/jobs/live endpoint used to live here, duplicating
 # POST /api/jobs/search below. The frontend only ever calls /api/jobs/search
@@ -763,9 +820,13 @@ async def ai_chat(body: dict):
     wants_jobs = any(w in message.lower() for w in
                      ["find","search","job","opening","hiring","intern","vacancy","work at"])
     live_context = ""
-    if wants_jobs and JOOBLE_KEY:
+    if wants_jobs and (JOOBLE_KEY or JSEARCH_API_KEY):
         async with httpx.AsyncClient() as client:
-            jobs = await fetch_jooble(client, message + " Saudi Arabia")
+            jooble_jobs, jsearch_jobs = await asyncio.gather(
+                fetch_jooble(client, message + " Saudi Arabia"),
+                fetch_jsearch(client, message, prefs.get("city", "")),
+            )
+            jobs = jooble_jobs + jsearch_jobs
             if jobs:
                 live_context = "\n\nLive jobs right now:\n" + "\n".join(
                     f"- {j['title']} at {j['company']} ({j['location']}) — {j['salary']} [{j['source']}]"
@@ -1205,6 +1266,7 @@ async def serve_frontend():
 print("\n══ Hemah v2.0 Starting ══")
 print(f"  Gemini:  {'✓' if gemini_client else '✗ set GEMINI_API_KEY'}")
 print(f"  Jooble:  {'✓' if JOOBLE_KEY else '✗ set JOOBLE_KEY — only Saudi-supported job source'}")
+print(f"  JSearch: {'✓' if JSEARCH_API_KEY else '✗ set JSEARCH_API_KEY'}")
 print(f"  Salary matrix: {len(SALARY_MATRIX)} roles across {len(set(s['discipline'] for s in SALARY_MATRIX))} disciplines")
 print(f"  Promotions: {len(PROMOTIONS)} verified stories")
 print("═════════════════════════\n")
