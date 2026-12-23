@@ -480,6 +480,39 @@ button,a,input,textarea,select{transition:color .18s ease,background-color .18s 
 }
 
 
+/* SINGLE SEARCH + FLOATING SUGGESTION CARD */
+.hero-search-shell{position:relative;z-index:4;max-width:860px}
+.hero-search-row{display:flex;align-items:stretch;gap:9px}
+.hero-search{flex:1;min-width:0}
+.hero-search-go{height:56px;display:flex;align-items:center;gap:8px;padding:0 20px;border:1px solid rgba(255,255,255,.55);border-radius:9px;background:#fff;color:#1747a6;font-size:13px;font-weight:650;white-space:nowrap;box-shadow:0 8px 24px rgba(4,23,65,.16);transition:transform .2s ease,box-shadow .2s ease,background-color .2s ease}
+.hero-search-go:hover{transform:translateY(-1px);box-shadow:0 12px 30px rgba(4,23,65,.22);background:#f6f8ff}
+.hero-search-go i{font-size:16px}
+.job-search-popover{position:absolute;z-index:20;left:0;right:calc(128px + 9px);top:calc(100% + 10px);padding:13px;background:rgba(255,255,255,.97);color:#17191d;border:1px solid rgba(255,255,255,.8);border-radius:13px;box-shadow:0 20px 55px rgba(6,24,59,.27);backdrop-filter:blur(18px);transform-origin:top left;animation:search-pop-in .2s cubic-bezier(.2,.8,.2,1) both}
+.job-search-popover.hidden{display:none!important}
+.job-search-popover-title{display:flex;justify-content:space-between;align-items:center;margin:0 4px 8px;color:#50545d;font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
+.job-search-popover-title span{color:#858991;font-weight:500;letter-spacing:0;text-transform:none}
+.job-search-suggestions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+.job-search-suggestion{display:flex;align-items:center;gap:9px;min-width:0;padding:9px 10px;border:0;border-radius:8px;background:transparent;color:#252a33;text-align:left;font:500 12px Inter,sans-serif;cursor:pointer;transition:background-color .15s ease,color .15s ease,transform .15s ease}
+.job-search-suggestion:hover,.job-search-suggestion:focus-visible{background:#f0f4fc;color:#1747a6;transform:translateY(-1px)}
+.job-search-suggestion-icon{width:28px;height:28px;display:grid;place-items:center;flex-shrink:0;border-radius:8px;background:#eff3fb;color:#1747a6}
+.job-search-suggestion-icon i{font-size:15px}
+.job-search-suggestion-arrow{margin-left:auto;color:#8a909a;font-size:13px}
+.job-search-result{display:none;margin-top:10px;color:rgba(255,255,255,.88);font-size:12px;line-height:1.55}
+.job-search-result.vis{display:block}
+@keyframes search-pop-in{from{opacity:0;transform:translateY(-5px) scale(.985)}to{opacity:1;transform:translateY(0) scale(1)}}
+@media(max-width:600px){
+  .hero-search-row{gap:6px}
+  .hero-search-go{width:48px;min-width:48px;justify-content:center;padding:0;font-size:0}
+  .hero-search-go i{font-size:18px}
+  .job-search-popover{right:0;padding:10px}
+  .job-search-suggestions{grid-template-columns:1fr}
+  .job-search-suggestion{padding:8px}
+}
+@media(prefers-reduced-motion:reduce){
+  .job-search-popover{animation:none}
+  .hero-search-go,.job-search-suggestion{transition:none}
+}
+
 /* HEMAH PREMIUM JOBS EXPERIENCE */
 .jobs-hero{
   position:relative;isolation:isolate;overflow:hidden;
@@ -623,10 +656,20 @@ button,a,input,textarea,select{transition:color .18s ease,background-color .18s 
         <h1 id="jobs-hero-title">Find work that<br><span>moves you forward.</span></h1>
         <p class="hero-copy">Explore opportunities across Saudi Arabia. Search by role, skill, company, or city.</p>
         <div class="hero-search-label">What kind of role are you looking for?</div>
-        <div class="search-wrap hero-search">
-          <i class="ti ti-search search-icon"></i>
-          <input class="search-input" id="job-search" list="hemah-role-suggestions" aria-label="Search jobs by title, company, skill, or city" placeholder="Try nurse, product manager, Riyadh..." oninput="onSearch(this)"/>
-          <button class="search-clear" id="search-clear" onclick="clearSearch()" aria-label="Clear job search"><i class="ti ti-x"></i></button>
+        <div class="hero-search-shell">
+          <div class="hero-search-row">
+            <div class="search-wrap hero-search">
+              <i class="ti ti-search search-icon"></i>
+              <input class="search-input" id="job-search" list="hemah-role-suggestions" aria-label="Search jobs by title, company, skill, or city" placeholder="Try Product Manager, pharmacist, Riyadh..." onfocus="openJobSearchSuggestions()" oninput="onSearch(this);renderJobSearchSuggestions(this.value)" onkeydown="handleJobSearchKey(event)"/>
+              <button class="search-clear" id="search-clear" onclick="clearSearch()" aria-label="Clear job search"><i class="ti ti-x"></i></button>
+            </div>
+            <button class="hero-search-go" type="button" onclick="submitJobSearch()"><i class="ti ti-search"></i><span>Search jobs</span></button>
+          </div>
+          <div id="job-search-popover" class="job-search-popover hidden" role="dialog" aria-label="Suggested job searches">
+            <div class="job-search-popover-title">Suggested searches <span>Saudi Arabia</span></div>
+            <div id="job-search-suggestions" class="job-search-suggestions"></div>
+          </div>
+          <div id="job-search-result" class="job-search-result" aria-live="polite"></div>
         </div>
         <div class="hero-proof">
           <div><strong>Saudi-focused</strong><span>Jobs across the Kingdom</span></div>
@@ -635,28 +678,6 @@ button,a,input,textarea,select{transition:color .18s ease,background-color .18s 
         </div>
       </section>
       <div class="mobile-context" id="mobile-trends"></div>
-
-      <div class="ai-panel">
-        <div class="ai-panel-head">
-          <div class="ai-icon-box"><i class="ti ti-sparkles"></i></div>
-          <div>
-            <div class="ai-panel-title">AI Job Search</div>
-            <div class="ai-panel-sub">Describe what you want — AI searches live across all sources</div>
-          </div>
-        </div>
-        <div class="ai-row">
-          <input class="ai-in" id="ai-query" list="hemah-role-suggestions" placeholder="e.g. Product Manager Riyadh, pharmacist internship..." onkeydown="if(event.key==='Enter')aiSearch()"/>
-          <button class="ai-go" onclick="aiSearch()"><i class="ti ti-sparkles"></i><span>Search</span></button>
-        </div>
-        <div class="ai-chips">
-          <button class="ai-chip" onclick="aiQuick('software engineer intern Riyadh')">Software intern Riyadh</button>
-          <button class="ai-chip" onclick="aiQuick('remote data science Saudi Arabia')">Remote data science</button>
-          <button class="ai-chip" onclick="aiQuick('NEOM technology jobs')">NEOM tech</button>
-          <button class="ai-chip" onclick="aiQuick('cybersecurity analyst Saudi Arabia')">Cybersecurity KSA</button>
-          <button class="ai-chip" onclick="aiQuick('finance graduate program Saudi')">Finance grad program</button>
-        </div>
-        <div class="ai-result" id="ai-result"></div>
-      </div>
 
       <div class="frow">
         <button class="fbtn on" onclick="filterJobs('all',this)">All</button>
@@ -1340,13 +1361,57 @@ function renderJobs(){
   }).join('');
 }
 
+function openJobSearchSuggestions(){
+  renderJobSearchSuggestions(document.getElementById('job-search')?.value || '');
+  document.getElementById('job-search-popover')?.classList.remove('hidden');
+}
+function closeJobSearchSuggestions(){
+  document.getElementById('job-search-popover')?.classList.add('hidden');
+}
+function submitJobSearch(){
+  closeJobSearchSuggestions();
+  aiSearch();
+}
+function handleJobSearchKey(event){
+  if(event.key==='Escape'){
+    closeJobSearchSuggestions();
+    return;
+  }
+  if(event.key==='Enter'){
+    event.preventDefault();
+    submitJobSearch();
+  }
+}
+function renderJobSearchSuggestions(rawQuery=''){
+  const list=document.getElementById('job-search-suggestions');
+  if(!list) return;
+  const options=[
+    {label:'Product Manager',query:'Product Manager Riyadh',icon:'ti-briefcase'},
+    {label:'Product Designer',query:'Product Designer Saudi Arabia',icon:'ti-palette'},
+    {label:'Product Analyst',query:'Product Analyst Riyadh',icon:'ti-chart-bar'},
+    {label:'Pharmacist',query:'Pharmacist Saudi Arabia',icon:'ti-medical-cross'},
+    {label:'Nurse',query:'Nurse Saudi Arabia',icon:'ti-heart-rate-monitor'},
+    {label:'Software Engineer',query:'Software Engineer Saudi Arabia',icon:'ti-code'}
+  ];
+  const query=(rawQuery||'').trim().toLowerCase();
+  const matches=query
+    ? options.filter(option=>option.label.toLowerCase().includes(query)||option.query.toLowerCase().includes(query))
+    : options.slice(0,4);
+  const suggestions=matches.length?matches:[{label:'Search live for “'+escapeHtml(rawQuery.trim())+'”',query:rawQuery.trim(),icon:'ti-search'}];
+  list.innerHTML=suggestions.map(option=>'<button type="button" class="job-search-suggestion" role="option" onclick="aiQuick(\''+option.query.replace(/\\/g,'\\\\').replace(/'/g,"\\'")+'\')"><span class="job-search-suggestion-icon"><i class="ti '+option.icon+'"></i></span><span>'+escapeHtml(option.label)+'</span><i class="ti ti-arrow-up-left job-search-suggestion-arrow"></i></button>').join('');
+}
+document.addEventListener('pointerdown',event=>{
+  const shell=document.querySelector('.hero-search-shell');
+  if(shell&&!shell.contains(event.target)) closeJobSearchSuggestions();
+});
+
 /* ══════════════════════════
    AI SEARCH — hits backend
 ══════════════════════════ */
 async function aiSearch(){
-  const q = document.getElementById('ai-query').value.trim();
+  const q = document.getElementById('job-search').value.trim();
   if(!q) return;
-  const resultEl = document.getElementById('ai-result');
+  const resultEl = document.getElementById('job-search-result');
   resultEl.className = 'ai-result vis';
   resultEl.innerHTML = dots();
 
@@ -1375,7 +1440,7 @@ async function aiSearch(){
     if(matched.length){ allJobs = matched; renderJobs(); }
   }
 }
-function aiQuick(q){ document.getElementById('ai-query').value=q; aiSearch(); }
+function aiQuick(q){ const input=document.getElementById('job-search'); input.value=q; onSearch(input); closeJobSearchSuggestions(); aiSearch(); }
 
 /* ══════════════════════════
    CV ANALYZER — hits backend
