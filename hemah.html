@@ -1412,7 +1412,7 @@ async function aiSearch(){
   const q = document.getElementById('job-search').value.trim();
   if(!q) return;
   const resultEl = document.getElementById('job-search-result');
-  resultEl.className = 'ai-result vis';
+  resultEl.className = 'job-search-result vis';
   resultEl.innerHTML = dots();
 
   try{
