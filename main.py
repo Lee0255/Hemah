@@ -175,75 +175,63 @@ _gemini_semaphore = asyncio.Semaphore(1)
 _last_gemini_call = 0.0
 _MIN_GEMINI_INTERVAL = 4.2  # seconds — keeps us under 15 req/min even under load
 
+AI_UNAVAILABLE = "__HE..."  # Internal sentinel replaced by task-specific route fallbacks.
+
 async def ai(system: str, user: str, expect_json=False, max_retries=2) -> str:
-    """
-    Resilient Gemini wrapper with caching, global rate limiting, and retries.
-    """
+    """Call Gemini with bounded retries and return an internal sentinel on failure."""
     global _last_gemini_call
 
+    unavailable = '{"error":"ai_unavailable"}' if expect_json else AI_UNAVAILABLE
     if not gemini_client:
-        return '{"error":"no_ai"}' if expect_json else "AI not configured — set GEMINI_API_KEY in Railway."
+        return unavailable
 
-    # Cache ALL responses (both text and JSON) — identical requests within
-    # the TTL window are served from cache instead of hitting Gemini again.
-    cache_k = hashlib.md5((system[:150]+user[:150]+str(expect_json)).encode()).hexdigest()
+    cache_k = hashlib.md5((system[:150] + user[:150] + str(expect_json)).encode()).hexdigest()
     if cache_k in _chat_cache:
         return _chat_cache[cache_k]
 
     prompt = f"{system}\n\nUser:\n{user}"
+    models = [GEMINI_MODEL]
+    if GEMINI_FALLBACK_MODEL and GEMINI_FALLBACK_MODEL != GEMINI_MODEL:
+        models.append(GEMINI_FALLBACK_MODEL)
 
     async with _gemini_semaphore:
-        # Enforce minimum spacing between consecutive Gemini calls
         now = asyncio.get_event_loop().time()
         wait = _MIN_GEMINI_INTERVAL - (now - _last_gemini_call)
         if wait > 0:
             await asyncio.sleep(wait)
 
-        active_model = GEMINI_MODEL
-        for attempt in range(max_retries + 1):
-            try:
-                result = await asyncio.to_thread(
-                    gemini_client.models.generate_content,
-                    model=active_model,
-                    contents=prompt,
-                )
-                _last_gemini_call = asyncio.get_event_loop().time()
-                text = (result.text or "").strip()
-                if not text:
-                    raise RuntimeError("Gemini returned no text content")
-                text = re.sub(r'^```(?:json)?\s*', '', text, flags=re.MULTILINE)
-                text = re.sub(r'\s*```\s*$', '', text, flags=re.MULTILINE)
-                text = text.strip()
-                _chat_cache[cache_k] = text
-                return text
-            except Exception as e:
-                _last_gemini_call = asyncio.get_event_loop().time()
-                err = str(e)
-                print(f"Gemini attempt {attempt+1} ({active_model}): {err[:120]}")
-                if active_model == GEMINI_MODEL and GEMINI_FALLBACK_MODEL != GEMINI_MODEL and any(x in err.lower() for x in ["503", "unavailable", "429", "quota", "rate", "timeout", "timed out"]):
-                    active_model = GEMINI_FALLBACK_MODEL
-                    print(f"Gemini primary busy; retrying with {active_model}")
-                    continue
-                if active_model == GEMINI_FALLBACK_MODEL and any(x in err.lower() for x in ["503", "unavailable", "429", "quota", "rate", "timeout", "timed out"]):
-                    msg = "Gemini is busy right now. Please try again in a moment."
-                    return '{"error":"' + msg + '"}' if expect_json else msg
-                if attempt < max_retries and any(x in err.lower() for x in ["500","503","timeout"]):
-                    await asyncio.sleep(2 ** attempt)
-                    continue
-                if "429" in err or "quota" in err.lower() or "rate" in err.lower():
-                    if attempt < max_retries:
-                        await asyncio.sleep(8)
+        for model in models:
+            for attempt in range(max_retries + 1):
+                try:
+                    result = await asyncio.to_thread(
+                        gemini_client.models.generate_content,
+                        model=model,
+                        contents=prompt,
+                    )
+                    _last_gemini_call = asyncio.get_event_loop().time()
+                    generated = (result.text or "").strip()
+                    if not generated:
+                        raise RuntimeError("Gemini returned empty content")
+                    fence = chr(96) * 3
+                    generated = re.sub(r"^" + fence + r"(?:json)?\s*", "", generated, flags=re.MULTILINE)
+                    generated = re.sub(r"\s*" + fence + r"\s*$", "", generated, flags=re.MULTILINE).strip()
+                    _chat_cache[cache_k] = generated
+                    return generated
+                except Exception as error:
+                    _last_gemini_call = asyncio.get_event_loop().time()
+                    error_text = str(error).lower()
+                    retryable = any(term in error_text for term in (
+                        "429", "quota", "rate", "500", "502", "503",
+                        "unavailable", "timeout", "timed out",
+                    ))
+                    # Keep provider error text and credentials out of logs and user output.
+                    print(f"Gemini request failed ({type(error).__name__})")
+                    if retryable and attempt < max_retries:
+                        await asyncio.sleep(min(2 ** attempt, 3))
                         continue
-                    msg = "Gemini free tier limit reached. Wait about 1 minute and try again."
-                elif "404" in err or "not found" in err.lower():
-                    msg = f"Gemini model {GEMINI_MODEL} is unavailable. Set GEMINI_MODEL to an active model."
-                elif "403" in err or "401" in err:
-                    msg = "Gemini API key invalid — check GEMINI_API_KEY in Railway variables."
-                else:
-                    msg = f"AI temporarily unavailable ({err[:80]}). Please try again."
-                return '{"error":"' + msg[:120] + '"}' if expect_json else msg
+                    break
 
-    return '{"error":"max_retries_exceeded"}' if expect_json else "AI unavailable — please try again in a moment."
+    return unavailable
 
 # ─────────────────────────────────────────────────────────────
 # DATA — FALLBACK JOBS (curated, direct application URLs)
