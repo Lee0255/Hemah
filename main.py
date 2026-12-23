@@ -1063,47 +1063,71 @@ ROADMAP_TEMPLATES = {
 }
 
 def get_roadmap_template(field: str, city: str, level: str, goal: str) -> list:
-    """Choose the closest career-area template using both profile and target goal."""
-    f_words = set(re.findall(r'\w+', field.lower().strip()))
-    goal_words = set(re.findall(r'\w+', goal.lower().strip()))
-    role_aliases = {
-        "manager": "management", "managerial": "management", "director": "management",
-        "marketer": "marketing", "markating": "marketing",
-        "developer": "computer", "programmer": "computer", "software": "computer",
-        "accountant": "finance", "accounting": "finance",
-        "nurse": "nursing", "doctor": "medicine", "pharmacist": "pharmacy",
-    }
-    goal_words.update(role_aliases[word] for word in tuple(goal_words) if word in role_aliases)
+    """Select the user's explicit target role before falling back to profile field."""
+    goal_text = goal.lower().strip()
+    role_groups = [
+        (("pharmacist", "pharmacy", "pharmaceutical"), "pharmacist"),
+        (("nurse", "nursing", "physician", "doctor", "dentist", "healthcare", "medical"), "healthcare medicine nursing pharmacy medical"),
+        (("software engineer", "software developer", "developer", "programmer", "computer science", "cybersecurity", "data analyst", "data scientist", "information technology"), "computer science"),
+        (("accountant", "accounting", "finance", "financial analyst", "banker"), "finance"),
+        (("engineer", "engineering", "mechanical", "civil", "electrical", "chemical"), "engineering"),
+        (("marketing", "marketer", "manager", "management", "business", "human resources", "sales"), "business management administration marketing"),
+    ]
 
-    best_match = None
-    best_score = 0
-    for key, months in ROADMAP_TEMPLATES.items():
-        key_words = set(key.split())
-        profile_score = len(f_words & key_words)
-        goal_score = 0
-        for word in goal_words:
-            if word in key_words:
-                goal_score += 4
-            elif len(word) >= 6:
-                closest = max((difflib.SequenceMatcher(None, word, candidate).ratio()
-                               for candidate in key_words), default=0)
-                if closest >= 0.78:
-                    goal_score += 3
-        score = profile_score + goal_score
-        if score > best_score:
-            best_score = score
-            best_match = key
+    selected_key = None
+    for phrases, key in role_groups:
+        if any(re.search(r"(?<!\w)" + re.escape(phrase) + r"(?!\w)", goal_text) for phrase in phrases):
+            selected_key = key
+            break
 
-    if best_match:
-        personalised = []
-        for index, m in enumerate(ROADMAP_TEMPLATES[best_match]):
-            pm = dict(m)
-            pm["actions"] = [a.replace("Riyadh", city) if city else a for a in pm["actions"]]
-            if index == 0:
-                pm["actions"].insert(0, f"Target role: {goal}. Check current Saudi job postings for this role and note their actual requirements.")
-            personalised.append(pm)
-        return personalised
-    return []
+    if selected_key == "pharmacist":
+        pharmacy_months = [
+            {"month":1,"title":"Check your Saudi pharmacist pathway","actions":["Review the current SCFHS pharmacist classification and registration requirements for your degree and situation","Confirm whether you are eligible for the Saudi Pharmacist Licensure Examination (SPLE) and check current dates"],"resources":["scfhs.org.sa/en/professional-classification-requirements","scfhs.org.sa/en/Mumares/SPLE/DATES"],"milestone":"A personal checklist of current SCFHS requirements and next steps"},
+            {"month":2,"title":"Prepare your qualification documents","actions":["Gather your pharmacy degree, transcript, internship or training evidence, and identity documents","Check SCFHS instructions for any credential verification or additional documents that apply to you"],"resources":["scfhs.org.sa/en/professional-classification-requirements"],"milestone":"Required documents identified and organized"},
+            {"month":3,"title":"Build an SPLE study plan if eligible","actions":["Use the current official SPLE applicant guide and exam blueprint to plan study topics","Set a weekly study schedule around the official content areas and your own gaps"],"resources":["scfhs.org.sa/en/Mumares/SPLE/DATES"],"milestone":"Study plan mapped to the current official SPLE blueprint"},
+            {"month":4,"title":"Strengthen practical pharmacy skills","actions":["Practise patient counselling, safe dispensing, medication reconciliation, and clear documentation using supervised or course-based cases","Record examples that show accuracy, communication, and patient safety"],"resources":["scfhs.org.sa/en/practitioner"],"milestone":"Three documented pharmacy practice examples"},
+            {"month":5,"title":"Prepare a pharmacist CV","actions":["Tailor your CV to community, hospital, or clinical pharmacy roles you are qualified to pursue","Highlight pharmacy training, patient-care skills, languages, and any verified registration or exam status"],"resources":["bayt.com/en/saudi-arabia/jobs"],"milestone":"A pharmacist CV matched to one chosen setting"},
+            {"month":6,"title":"Apply to relevant pharmacy roles","actions":["Search for pharmacist internships or entry-level openings that match your current qualification and SCFHS status","Track each employer, role requirements, application date, and follow-up"],"resources":["linkedin.com/jobs","bayt.com/en/saudi-arabia/jobs"],"milestone":"A tracked shortlist of suitable applications"},
+            {"month":7,"title":"Prepare for pharmacy interviews","actions":["Practise explaining how you would handle a medication-safety concern and counsel a patient","Prepare concise examples of teamwork, accuracy, and ethical judgment"],"resources":["hemah.site/app — interview tab"],"milestone":"Four role-relevant interview answers prepared"},
+            {"month":8,"title":"Review pharmacy knowledge gaps","actions":["Use your study and interview notes to identify gaps in clinical, community, or hospital pharmacy knowledge","Choose a reputable course or supervised learning activity that addresses one gap"],"resources":["scfhs.org.sa/en/Mumares/SPLE/DATES"],"milestone":"One priority knowledge gap and a learning action selected"},
+            {"month":9,"title":"Learn about Saudi pharmacy settings","actions":["Compare duties and requirements across community pharmacies, hospitals, and pharmaceutical companies","Speak with a pharmacist or attend a professional event to learn about day-to-day work"],"resources":["scfhs.org.sa/en/practitioner"],"milestone":"A preferred pharmacy setting with reasons"},
+            {"month":10,"title":"Follow up on applications","actions":["Follow up politely on active applications and keep your application tracker current","Use feedback to improve your CV and interview examples"],"resources":["linkedin.com/jobs"],"milestone":"Applications and follow-ups reviewed"},
+            {"month":11,"title":"Check your professional registration steps","actions":["Review the latest SCFHS instructions for the classification or registration stage relevant to you","Prepare any remaining evidence only after confirming the current requirements"],"resources":["scfhs.org.sa/en/professional-classification-requirements"],"milestone":"Next SCFHS step confirmed from current official guidance"},
+            {"month":12,"title":"Move toward your pharmacist role","actions":["Continue applying to suitable roles and complete the SCFHS steps that apply to your circumstances","Set a 90-day learning plan based on the pharmacy setting you enter"],"resources":["scfhs.org.sa"],"milestone":"A clear next step toward a suitable Saudi pharmacy role"},
+        ]
+        template = pharmacy_months
+    elif selected_key in ROADMAP_TEMPLATES:
+        template = ROADMAP_TEMPLATES[selected_key]
+    else:
+        f_words = set(re.findall(r"\w+", field.lower().strip()))
+        goal_words = set(re.findall(r"\w+", goal_text))
+        role_aliases = {
+            "manager": "management", "managerial": "management", "director": "management",
+            "marketer": "marketing", "markating": "marketing",
+            "developer": "computer", "programmer": "computer", "software": "computer",
+            "accountant": "finance", "accounting": "finance", "nurse": "nursing",
+            "doctor": "medicine", "pharmacist": "pharmacy",
+        }
+        goal_words.update(role_aliases[word] for word in tuple(goal_words) if word in role_aliases)
+        best_match, best_score = None, 0
+        for key in ROADMAP_TEMPLATES:
+            key_words = set(key.split())
+            goal_score = sum(4 if word in key_words else 3 if len(word) >= 6 and max(
+                (difflib.SequenceMatcher(None, word, candidate).ratio() for candidate in key_words), default=0
+            ) >= 0.78 else 0 for word in goal_words)
+            score = len(f_words & key_words) + goal_score
+            if score > best_score:
+                best_match, best_score = key, score
+        template = ROADMAP_TEMPLATES.get(best_match, [])
+
+    personalised = []
+    for index, month in enumerate(template):
+        item = dict(month)
+        item["actions"] = [action.replace("Riyadh", city) if city else action for action in item.get("actions", [])]
+        if index == 0:
+            item["actions"].insert(0, f"Target role: {goal}. Check current Saudi job postings and record requirements relevant to your situation.")
+        personalised.append(item)
+    return personalised
 
 def _roadmap_goal_is_plausible(goal: str) -> bool:
     """Reject obvious single-token gibberish before selecting a generic template."""
@@ -1112,7 +1136,7 @@ def _roadmap_goal_is_plausible(goal: str) -> bool:
         "accountant", "accounting", "analyst", "architect", "business", "career",
         "cybersecurity", "data", "designer", "design", "developer", "doctor",
         "engineer", "engineering", "finance", "graduate", "intern", "internship",
-        "lawyer", "manager", "marketing", "nurse", "product", "programmer",
+        "lawyer", "manager", "marketing", "nurse", "pharmacist", "pharmacy", "product", "programmer",
         "researcher", "scientist", "software", "specialist", "teacher", "technician",
     }
     return len(tokens) >= 2 or bool(set(tokens) & known_targets)
