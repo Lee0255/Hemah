@@ -365,7 +365,6 @@ input,textarea,select{font-family:'Inter',sans-serif;color:var(--text)}
 <!-- ── MOBILE BOTTOM NAV ── -->
 <nav class="bot-nav">
   <button class="bot-tab active" onclick="switchTab('jobs',this,true)"><i class="ti ti-briefcase"></i>Jobs</button>
-  <button class="bot-tab" onclick="switchTab('promoted',this,true)"><i class="ti ti-trending-up"></i>Stories</button>
   <button class="bot-tab" onclick="switchTab('cv',this,true)"><i class="ti ti-file-text"></i>CV</button>
   <button class="bot-tab" onclick="switchTab('certs',this,true)"><i class="ti ti-certificate"></i>Certs</button>
   <button class="bot-tab" onclick="switchTab('salary',this,true)"><i class="ti ti-coin"></i>Salary</button>
@@ -736,7 +735,7 @@ let allJobs = [];
 let jobFilter = 'all';
 let searchQuery = '';
 let chatHistory = [];
-const ALL_TABS = ['jobs','promoted','cv','certs','salary','chat','roadmap','interview'];
+const ALL_TABS = ['jobs','cv','certs','salary','chat','roadmap','interview'];
 
 /* ══════════════════════════
    STATIC DATA
