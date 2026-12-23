@@ -446,7 +446,7 @@ input,textarea,select{font-family:'Inter',sans-serif;color:var(--text)}
           </div>
         </div>
         <div class="ai-row">
-          <input class="ai-in" id="ai-query" placeholder="e.g. Python intern Riyadh, remote data science Saudi..." onkeydown="if(event.key==='Enter')aiSearch()"/>
+          <input class="ai-in" id="ai-query" list="hemah-role-suggestions" placeholder="e.g. Product Manager Riyadh, pharmacist internship..." onkeydown="if(event.key==='Enter')aiSearch()"/>
           <button class="ai-go" onclick="aiSearch()"><i class="ti ti-sparkles"></i><span>Search</span></button>
         </div>
         <div class="ai-chips">
@@ -461,7 +461,7 @@ input,textarea,select{font-family:'Inter',sans-serif;color:var(--text)}
 
       <div class="search-wrap">
         <i class="ti ti-search search-icon"></i>
-        <input class="search-input" id="job-search" placeholder="Filter by title, company, skill, city..." oninput="onSearch(this)"/>
+        <input class="search-input" id="job-search" list="hemah-role-suggestions" placeholder="Filter by title, company, skill, city..." oninput="onSearch(this)"/>
         <button class="search-clear" id="search-clear" onclick="clearSearch()"><i class="ti ti-x"></i></button>
       </div>
 
@@ -601,6 +601,25 @@ input,textarea,select{font-family:'Inter',sans-serif;color:var(--text)}
       </div>
     </div>
 
+    <datalist id="hemah-role-suggestions">
+      <option value="Product Manager"></option>
+      <option value="Product Designer"></option>
+      <option value="Product Analyst"></option>
+      <option value="Product Marketing Manager"></option>
+      <option value="Software Engineer"></option>
+      <option value="Data Analyst"></option>
+      <option value="Data Scientist"></option>
+      <option value="Cybersecurity Analyst"></option>
+      <option value="Pharmacist"></option>
+      <option value="Pharmacist Internship"></option>
+      <option value="Nurse"></option>
+      <option value="Accountant"></option>
+      <option value="Marketing Specialist"></option>
+      <option value="Civil Engineer"></option>
+      <option value="Mechanical Engineer"></option>
+      <option value="Teacher"></option>
+    </datalist>
+
     <!-- ROADMAP TAB -->
     <div id="tab-roadmap" class="hidden">
       <div class="sec-row">
@@ -608,7 +627,7 @@ input,textarea,select{font-family:'Inter',sans-serif;color:var(--text)}
         <span class="sec-sub">Personalised to Saudi Arabia</span>
       </div>
       <div style="display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap">
-        <input class="ai-in" id="roadmap-goal" placeholder="Your goal e.g. land a job at SDAIA, get promoted to senior engineer..." style="flex:1;min-width:200px" onkeydown="if(event.key==='Enter')loadRoadmap()"/>
+        <input class="ai-in" id="roadmap-goal" list="hemah-role-suggestions" placeholder="Your goal e.g. Product Manager, pharmacist internship..." style="flex:1;min-width:200px" onkeydown="if(event.key==='Enter')loadRoadmap()"/>
         <button class="ai-go" onclick="loadRoadmap()"><i class="ti ti-map"></i><span>Generate</span></button>
       </div>
       <div id="roadmap-result-note" style="font-size:11px;color:var(--text3);margin-bottom:8px"></div>
