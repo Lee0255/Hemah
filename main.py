@@ -10,7 +10,6 @@ Architecture:
   /api/salaries         — comprehensive salary matrix (all disciplines)
   /api/roadmap          — 12-month career roadmap (template-based)
   /api/interview/*      — mock interview, fully stateless
-  /api/promotions       — curated promotion stories with verified timelines
 """
 
 import asyncio, os, time, hashlib, json, re, difflib
@@ -402,125 +401,6 @@ SALARY_MATRIX = [
     {"role":"Logistics Coordinator","discipline":"ops","entry":"7,000–10,000","mid":"11,000–16,000","senior":"17,000–24,000","demand":68,"vision2030":True},
 ]
 
-# ─────────────────────────────────────────────────────────────
-# DATA — PROMOTIONS (Task 1: verified timelines + exact paths)
-# ─────────────────────────────────────────────────────────────
-PROMOTIONS = [
-    {
-        "id":"p1","sector":"tech","name":"Khalid A.","initials":"خ",
-        "summary":"Khalid joined STC straight out of KAU with a CS degree. He spent his first year learning the codebase and volunteering for every cross-team project without waiting to be assigned.",
-        "avatarBg":"#1a1030","avatarColor":"#9a78c0",
-        "from_role":"Junior Developer","to_role":"Engineering Lead",
-        "company":"STC","company_sector":"Telecom",
-        "timeline_months":36,"promoted_when":"6 weeks ago",
-        "starting_salary":"9,000 SAR","ending_salary":"22,000 SAR",
-        "certifications_earned":["AWS Solutions Architect Associate","Scrum Master (CSM)"],
-        "skills_gained":["Microservices","System Design","Team Leadership"],
-        "exact_path":[
-            "Month 1–6: Mastered codebase, volunteered for every cross-team project.",
-            "Month 7–12: Completed AWS Solutions Architect on own time. Proposed and led legacy billing migration to microservices.",
-            "Month 13–24: Mentored 2 junior hires. Delivered the migration 3 weeks early, saving STC an estimated 400K SAR.",
-            "Month 25–36: Requested 1:1 with director, presented documented promotion case with KPIs and team impact metrics."
-        ],
-        "key_move":"Owned a project no senior wanted to touch, delivered it visibly, and documented the impact in numbers.",
-        "tags":["AWS","Microservices","KAU Graduate","STC"]
-    },
-    {
-        "id":"p2","sector":"finance","name":"Sara M.","initials":"س",
-        "summary":"Sara used the HRDF-sponsored CFA prep program and passed all three levels while working full-time. She became the only analyst who could present to C-level without needing translation between finance and strategy.",
-        "avatarBg":"#0f1a20","avatarColor":"#3a9a8a",
-        "from_role":"Financial Analyst","to_role":"Senior Manager, Corporate Finance",
-        "company":"Al Rajhi Bank","company_sector":"Banking",
-        "timeline_months":48,"promoted_when":"2 months ago",
-        "starting_salary":"10,000 SAR","ending_salary":"28,000 SAR",
-        "certifications_earned":["CFA Level 1","CFA Level 2","CFA Level 3"],
-        "skills_gained":["Islamic Finance Structuring","Board Presentation","Financial Modeling"],
-        "exact_path":[
-            "Year 1: Enrolled in HRDF-funded CFA prep. Passed Level 1 while working full-time.",
-            "Year 2: Passed CFA Level 2. Volunteered to own the quarterly board deck after a colleague resigned.",
-            "Year 3: Passed CFA Level 3. Built a financial modeling tool now used bank-wide.",
-            "Year 4: Became the only analyst who could present to C-level without translation between finance and strategy."
-        ],
-        "key_move":"HRDF funded all three CFA levels. She was the only one on her team who bothered to apply.",
-        "tags":["CFA","HRDF Funded","Al Rajhi","Islamic Finance"]
-    },
-    {
-        "id":"p3","sector":"gov","name":"Faisal R.","initials":"ف",
-        "summary":"Faisal moved into government after five years in the private sector. He positioned himself as the person who understood both the technical and bureaucratic sides — rare in government departments.",
-        "avatarBg":"#1a1000","avatarColor":"#d4901a",
-        "from_role":"Data Coordinator","to_role":"Director of Digital Transformation",
-        "company":"Ministry of Health","company_sector":"Government",
-        "timeline_months":60,"promoted_when":"3 months ago",
-        "starting_salary":"11,000 SAR","ending_salary":"32,000 SAR",
-        "certifications_earned":["PMP","TOGAF 9 Foundation"],
-        "skills_gained":["Enterprise Architecture","Digital Strategy","Stakeholder Management"],
-        "exact_path":[
-            "Year 1: Got PMP and TOGAF certified. Immediately applied them to a department paperless initiative.",
-            "Year 2: Paperless initiative reduced processing time by 60%. Built relationships inside SDAIA.",
-            "Year 3: Led the department's first cloud migration project, working directly with MOH IT leadership.",
-            "Year 4–5: Presented a 3-year Vision 2030 digital roadmap to the Deputy Minister — this document triggered his promotion."
-        ],
-        "key_move":"He understood both the technical and bureaucratic sides — a combination almost nobody in government has.",
-        "tags":["PMP","TOGAF","SDAIA","Ministry of Health"]
-    },
-    {
-        "id":"p4","sector":"energy","name":"Nora H.","initials":"ن",
-        "summary":"Nora was passed over for promotion once and used that experience to build a deliberate plan — including external visibility that made the internal promotion easier for leadership to approve.",
-        "avatarBg":"#0a1a10","avatarColor":"#4ade80",
-        "from_role":"Process Engineer","to_role":"Operations Manager",
-        "company":"SABIC","company_sector":"Petrochemicals",
-        "timeline_months":72,"promoted_when":"5 weeks ago",
-        "starting_salary":"12,000 SAR","ending_salary":"30,000 SAR",
-        "certifications_earned":["PMP","Six Sigma Green Belt"],
-        "skills_gained":["Plant Operations","Cross-plant Leadership","Executive Communication"],
-        "exact_path":[
-            "Year 1–2: Strong technical delivery but passed over for promotion.",
-            "Year 3: Requested detailed written feedback. Built a 12-month development plan from it.",
-            "Year 4: Completed KFUPM executive program. Published 2 internal papers on plant efficiency cited in a SABIC global report.",
-            "Year 5–6: Took 6-month secondment to Riyadh plant. The rotation made internal promotion politically easy to approve."
-        ],
-        "key_move":"She treated the rejection as a data point, not a verdict. Built external visibility that made the internal promotion easier.",
-        "tags":["KFUPM","SABIC","Six Sigma","Jubail"]
-    },
-    {
-        "id":"p5","sector":"tech","name":"Omar S.","initials":"ع",
-        "summary":"Omar moved from analytics into product by making himself indispensable to the PM team before his title changed. Six months of doing PM work without the PM title — a calculated move.",
-        "avatarBg":"#100a1a","avatarColor":"#734F96",
-        "from_role":"Product Analyst","to_role":"Senior Product Manager",
-        "company":"Noon","company_sector":"E-commerce",
-        "timeline_months":30,"promoted_when":"1 month ago",
-        "starting_salary":"10,000 SAR","ending_salary":"24,000 SAR",
-        "certifications_earned":["Google Project Management Certificate","Meta Product Manager Certificate"],
-        "skills_gained":["Product Strategy","A/B Testing","Stakeholder Alignment"],
-        "exact_path":[
-            "Month 1–6: Started attending every product review as an observer, then began contributing without being asked.",
-            "Month 7–12: Got Google PM and Meta PM certs in same quarter. Started writing weekly update memos to his director.",
-            "Month 13–24: Proposed and shipped a seller-facing feature that increased GMV by 12%.",
-            "Month 25–30: 18 months of consistent written visibility + a measurable revenue metric = promotion case written itself."
-        ],
-        "key_move":"He did PM work for 6 months without the PM title. When the title came, it was a formality.",
-        "tags":["Google PM Cert","Noon","E-commerce","Analytics to PM"]
-    },
-    {
-        "id":"p6","sector":"finance","name":"Abdullah K.","initials":"ع",
-        "summary":"Abdullah focused on applying AI to credit risk while his peers stayed in Excel. He became the only person on the team who could talk to both data science and the credit committee.",
-        "avatarBg":"#0a0f1a","avatarColor":"#5a7fbf",
-        "from_role":"Risk Analyst","to_role":"Head of Credit Risk",
-        "company":"Saudi National Bank","company_sector":"Banking",
-        "timeline_months":54,"promoted_when":"7 weeks ago",
-        "starting_salary":"11,000 SAR","ending_salary":"32,000 SAR",
-        "certifications_earned":["IBM Data Science Professional Certificate","Python for Finance (Coursera)"],
-        "skills_gained":["Machine Learning","Credit Scoring Models","Python","Executive Presentation"],
-        "exact_path":[
-            "Year 1: Self-taught Python. Completed IBM Data Science cert over 8 months while working.",
-            "Year 2: Rebuilt manual credit scoring model in Python. Cut review time by 40%. Adopted bank-wide.",
-            "Year 3: Presented at internal risk conference — first time CRO knew his name.",
-            "Year 4–4.5: When a structural gap opened, he had documented his impact so thoroughly the case wrote itself."
-        ],
-        "key_move":"He was the only person in a traditionally Excel-heavy team who could talk to both data science and the credit committee.",
-        "tags":["Python","IBM Data Science","SNB","Credit Risk","Self-taught"]
-    },
-]
 
 # ─────────────────────────────────────────────────────────────
 # JOB FETCHERS
@@ -962,16 +842,6 @@ async def estimate_salary(
         print(f"Salary estimate request failed ({type(e).__name__})")
         raise HTTPException(502, "Salary estimate provider is temporarily unavailable.")
 
-@app.get("/api/promotions")
-async def get_promotions(sector: Optional[str] = None):
-    data = PROMOTIONS if not sector or sector == "all" else [p for p in PROMOTIONS if p["sector"] == sector]
-    sectors = list(dict.fromkeys(p["sector"] for p in PROMOTIONS))
-    return {
-        "promotions": data,
-        "total": len(data),
-        "sectors": sectors,
-        "source_note": "Stories are composites based on publicly shared Saudi career journeys on LinkedIn, Glassdoor, and direct submissions. Names are anonymized. Salaries reflect verified market ranges."
-    }
 
 # ── ROADMAP (Task 3 fix — validates goal input) ───────────────
 # ── ROADMAP TEMPLATES — one unique plan per field ────────────────
@@ -1393,5 +1263,4 @@ print(f"  Gemini:  {'✓' if gemini_client else '✗ set GEMINI_API_KEY'}")
 print(f"  Jooble:  {'✓' if JOOBLE_KEY else '✗ set JOOBLE_KEY — only Saudi-supported job source'}")
 print(f"  JSearch: {'✓' if JSEARCH_API_KEY else '✗ set JSEARCH_API_KEY'}")
 print(f"  Salary matrix: {len(SALARY_MATRIX)} roles across {len(set(s['discipline'] for s in SALARY_MATRIX))} disciplines")
-print(f"  Promotions: {len(PROMOTIONS)} verified stories")
 print("═════════════════════════\n")
