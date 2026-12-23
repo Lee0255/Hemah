@@ -479,6 +479,67 @@ button,a,input,textarea,select{transition:color .18s ease,background-color .18s 
   *,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
 }
 
+
+/* HEMAH PREMIUM JOBS EXPERIENCE */
+.jobs-hero{
+  position:relative;isolation:isolate;overflow:hidden;
+  margin:0 0 26px;padding:clamp(25px,4vw,46px);
+  border-radius:18px;color:#fff;
+  background:
+    radial-gradient(ellipse at 88% 8%,rgba(118,175,255,.46),transparent 31%),
+    radial-gradient(ellipse at 68% 98%,rgba(32,91,213,.6),transparent 42%),
+    linear-gradient(125deg,#103786 0%,#1747a6 54%,#1e54bc 100%);
+  box-shadow:0 18px 46px rgba(18,54,122,.16);
+}
+.jobs-hero:after{content:"";position:absolute;z-index:-1;right:-90px;top:-170px;width:420px;height:420px;border:1px solid rgba(255,255,255,.14);border-radius:50%;box-shadow:0 0 0 42px rgba(255,255,255,.035),0 0 0 86px rgba(255,255,255,.025)}
+.hero-glow{position:absolute;z-index:-1;border-radius:50%;pointer-events:none;filter:blur(1px)}
+.hero-glow-one{right:13%;bottom:-170px;width:300px;height:300px;background:rgba(90,150,255,.25)}
+.hero-glow-two{right:-120px;bottom:-220px;width:450px;height:450px;border:1px solid rgba(255,255,255,.13)}
+.hero-kicker{display:flex;align-items:center;gap:8px;margin-bottom:18px;color:rgba(255,255,255,.76);font-size:10px;font-weight:700;letter-spacing:1.35px;text-transform:uppercase}
+.hero-kicker-dot{width:7px;height:7px;border-radius:50%;background:#94f0c1;box-shadow:0 0 12px rgba(148,240,193,.65)}
+.jobs-hero h1{position:relative;z-index:1;max-width:760px;margin:0;color:#fff;font-size:clamp(38px,5vw,64px);font-weight:600;line-height:1.02;letter-spacing:-2.6px}
+.jobs-hero h1 span{color:#c6d9ff}
+.hero-copy{position:relative;z-index:1;max-width:520px;margin:14px 0 26px;color:rgba(255,255,255,.78);font-size:14px;line-height:1.65}
+.hero-search-label{position:relative;z-index:1;margin:0 0 8px 2px;color:rgba(255,255,255,.85);font-size:11px;font-weight:600}
+.hero-search{position:relative;z-index:1;max-width:760px;margin:0}
+.hero-search .search-input{height:56px;background:#fff;border:1px solid rgba(255,255,255,.55);border-radius:9px;color:#181b21;padding:12px 46px;font-size:14px;box-shadow:0 8px 24px rgba(4,23,65,.18)}
+.hero-search .search-input::placeholder{color:#7b8089}
+.hero-search .search-input:focus{border-color:#fff;box-shadow:0 0 0 3px rgba(255,255,255,.27),0 8px 24px rgba(4,23,65,.18)}
+.hero-search .search-icon{left:16px;color:#596270}
+.hero-search .search-clear{right:16px;color:#596270}
+.hero-proof{position:relative;z-index:1;display:flex;gap:clamp(20px,4vw,54px);max-width:850px;margin-top:24px;padding-top:17px;border-top:1px solid rgba(255,255,255,.2)}
+.hero-proof div{display:flex;flex-direction:column;gap:2px}
+.hero-proof strong{color:#fff;font-size:11px;font-weight:650;letter-spacing:.1px}
+.hero-proof span{color:rgba(255,255,255,.65);font-size:10px}
+#tab-jobs>.ai-panel{padding:18px 0 20px}
+#tab-jobs>.ai-panel .ai-icon-box{background:rgba(23,71,166,.09)}
+#tab-jobs>.frow{margin-top:14px}
+.status-bar{padding:0 2px}
+.job-card{position:relative;overflow:hidden;min-height:146px;padding:19px 20px;border-radius:11px;box-shadow:0 3px 16px rgba(20,35,65,.035)}
+.job-card:before{content:"";position:absolute;left:0;top:16px;bottom:16px;width:2px;background:transparent;border-radius:2px;transition:background-color .2s ease}
+.job-card:hover:before{background:var(--accent)}
+.job-head{gap:14px}
+.co-logo{width:44px;height:44px;border-radius:11px;background:linear-gradient(145deg,#f8f9fc,#ebeff6);font-size:16px}
+.jt{font-size:15px;font-weight:650}
+.job-foot{margin-top:13px}
+.job-type-badge{gap:7px}
+.apply-btn{padding:8px 15px;border-radius:7px}
+@media(max-width:768px){
+  .jobs-hero{margin:0 -1px 20px;padding:25px 19px 22px;border-radius:13px}
+  .jobs-hero h1{font-size:clamp(36px,9.4vw,52px);letter-spacing:-1.8px}
+  .hero-copy{margin:12px 0 22px;font-size:13px}
+  .hero-proof{gap:12px;justify-content:space-between;margin-top:18px;padding-top:14px}
+  .hero-proof strong{font-size:10px}
+  .hero-proof span{max-width:112px;font-size:9px;line-height:1.4}
+  .job-card{min-height:0;padding:15px}
+  .job-card:before{top:13px;bottom:13px}
+}
+@media(max-width:440px){
+  .hero-proof{gap:9px}
+  .hero-proof span{max-width:95px}
+  .hero-search .search-input{height:52px;padding-left:42px;padding-right:38px;font-size:13px}
+}
+
 </style>
 </head>
 <body>
@@ -556,6 +617,23 @@ button,a,input,textarea,select{transition:color .18s ease,background-color .18s 
 
     <!-- JOBS -->
     <div id="tab-jobs">
+      <section class="jobs-hero" aria-labelledby="jobs-hero-title">
+        <div class="hero-glow hero-glow-one"></div><div class="hero-glow hero-glow-two"></div>
+        <div class="hero-kicker"><span class="hero-kicker-dot"></span> Your next move starts here</div>
+        <h1 id="jobs-hero-title">Find work that<br><span>moves you forward.</span></h1>
+        <p class="hero-copy">Explore opportunities across Saudi Arabia. Search by role, skill, company, or city.</p>
+        <div class="hero-search-label">What kind of role are you looking for?</div>
+        <div class="search-wrap hero-search">
+          <i class="ti ti-search search-icon"></i>
+          <input class="search-input" id="job-search" list="hemah-role-suggestions" aria-label="Search jobs by title, company, skill, or city" placeholder="Try nurse, product manager, Riyadh..." oninput="onSearch(this)"/>
+          <button class="search-clear" id="search-clear" onclick="clearSearch()" aria-label="Clear job search"><i class="ti ti-x"></i></button>
+        </div>
+        <div class="hero-proof">
+          <div><strong>Saudi-focused</strong><span>Jobs across the Kingdom</span></div>
+          <div><strong>Live listings</strong><span>From connected job sources</span></div>
+          <div><strong>Salary context</strong><span>Estimates where available</span></div>
+        </div>
+      </section>
       <div class="mobile-context" id="mobile-trends"></div>
 
       <div class="ai-panel">
@@ -578,12 +656,6 @@ button,a,input,textarea,select{transition:color .18s ease,background-color .18s 
           <button class="ai-chip" onclick="aiQuick('finance graduate program Saudi')">Finance grad program</button>
         </div>
         <div class="ai-result" id="ai-result"></div>
-      </div>
-
-      <div class="search-wrap">
-        <i class="ti ti-search search-icon"></i>
-        <input class="search-input" id="job-search" list="hemah-role-suggestions" placeholder="Filter by title, company, skill, city..." oninput="onSearch(this)"/>
-        <button class="search-clear" id="search-clear" onclick="clearSearch()"><i class="ti ti-x"></i></button>
       </div>
 
       <div class="frow">
