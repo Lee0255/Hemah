@@ -173,25 +173,6 @@ input,textarea,select{font-family:'Inter',sans-serif;color:var(--text)}
 .skel-card{background:var(--bg2);border:1px solid var(--border);border-radius:var(--r);padding:14px;margin-bottom:10px}
 .skel-line{height:12px;margin-bottom:8px}
 
-/* PROMOTIONS */
-.promo-card{background:var(--bg2);border:1px solid var(--border);border-radius:var(--r);padding:16px;margin-bottom:10px;transition:border-color .15s}
-.promo-card:hover{border-color:var(--accent-border)}
-.promo-card:last-child{margin-bottom:0}
-.promo-head{display:flex;gap:12px;margin-bottom:12px;align-items:flex-start}
-.promo-av{width:44px;height:44px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:700;flex-shrink:0;border:1px solid var(--border)}
-.promo-name{font-size:14px;font-weight:600;margin-bottom:1px}
-.promo-move{font-size:12px;color:var(--text2);display:flex;align-items:center;gap:5px;flex-wrap:wrap}
-.promo-move .arr{color:var(--accent);font-weight:600}
-.promo-when{font-size:11px;color:var(--text3);margin-top:2px}
-.promo-sector{display:inline-block;background:var(--accent-dim);border:1px solid var(--accent-border);color:var(--accent);border-radius:5px;padding:2px 8px;font-size:10px;font-weight:600;margin-left:auto;white-space:nowrap;align-self:flex-start}
-.promo-body{font-size:13px;color:var(--text2);line-height:1.7;margin-bottom:12px}
-.promo-steps{display:flex;flex-direction:column;gap:7px;margin-bottom:12px}
-.promo-step{display:flex;gap:10px;align-items:flex-start}
-.step-n{width:20px;height:20px;border-radius:50%;background:var(--accent-dim);border:1px solid var(--accent-border);display:flex;align-items:center;justify-content:center;font-size:9px;font-weight:700;color:var(--accent);flex-shrink:0;margin-top:1px}
-.step-t{font-size:12px;color:var(--text2);line-height:1.6}
-.promo-tags{display:flex;flex-wrap:wrap;gap:5px}
-.promo-tag{display:inline-block;background:var(--bg3);border:1px solid var(--border);border-radius:5px;padding:2px 8px;font-size:11px;color:var(--text3)}
-
 /* CV */
 .cv-drop{border:1px dashed var(--border);border-radius:var(--r);padding:28px 20px;text-align:center;cursor:pointer;transition:border-color .15s;margin-bottom:12px}
 .cv-drop:hover,.cv-drop.drag{border-color:var(--accent-border)}
@@ -366,7 +347,6 @@ input,textarea,select{font-family:'Inter',sans-serif;color:var(--text)}
   <div class="logo">همة <span class="logo-sub">Hemah</span></div>
   <div class="desk-tabs">
     <button class="nav-tab active" onclick="switchTab('jobs',this)"><i class="ti ti-briefcase"></i> Jobs</button>
-    <button class="nav-tab" onclick="switchTab('promoted',this)"><i class="ti ti-trending-up"></i> Promotions</button>
     <button class="nav-tab" onclick="switchTab('cv',this)"><i class="ti ti-file-text"></i> CV Analyzer</button>
     <button class="nav-tab" onclick="switchTab('certs',this)"><i class="ti ti-certificate"></i> Certifications</button>
     <button class="nav-tab" onclick="switchTab('salary',this)"><i class="ti ti-coin"></i> Salaries</button>
@@ -481,25 +461,6 @@ input,textarea,select{font-family:'Inter',sans-serif;color:var(--text)}
       </div>
 
       <div id="jobs-list"></div>
-    </div>
-
-    <!-- PROMOTIONS -->
-    <div id="tab-promoted" class="hidden">
-      <div class="sec-row">
-        <span class="sec-title">Promotions in Saudi Arabia</span>
-        <span class="sec-sub">Verified timelines · Exact paths · Salary progression</span>
-      </div>
-      <div style="background:var(--bg3);border:1px solid var(--border);border-radius:var(--r-sm);padding:9px 12px;margin-bottom:12px;font-size:11px;color:var(--text3);line-height:1.5">
-        Stories are composites based on publicly shared Saudi career journeys on LinkedIn and Glassdoor. Names are anonymized. Salaries reflect verified 2025–2026 market ranges.
-      </div>
-      <div class="frow">
-        <button class="fbtn on" onclick="filterPromos('all',this)">All</button>
-        <button class="fbtn" onclick="filterPromos('tech',this)">Tech</button>
-        <button class="fbtn" onclick="filterPromos('finance',this)">Finance</button>
-        <button class="fbtn" onclick="filterPromos('gov',this)">Government</button>
-        <button class="fbtn" onclick="filterPromos('energy',this)">Energy</button>
-      </div>
-      <div id="promos-list"></div>
     </div>
 
     <!-- CV -->
@@ -780,7 +741,6 @@ const ALL_TABS = ['jobs','promoted','cv','certs','salary','chat','roadmap','inte
 /* ══════════════════════════
    STATIC DATA
 ══════════════════════════ */
-let PROMOS = []; // loaded from /api/promotions
 
 const CERTS = [
   // ── TECH / CS ──────────────────────────────────────
@@ -1366,66 +1326,6 @@ function renderCVResult(d){
   }
 
   res.innerHTML = html;
-}
-
-/* ══════════════════════════
-   PROMOTIONS
-══════════════════════════ */
-async function loadPromotions(sector='all'){
-  const listEl = document.getElementById('promos-list');
-  listEl.innerHTML = '<div class="dots"><div class="dot"></div><div class="dot"></div><div class="dot"></div></div>';
-  try{
-    const url = sector==='all' ? `${API}/api/promotions` : `${API}/api/promotions?sector=${sector}`;
-    const r = await fetch(url);
-    if(r.ok){
-      const d = await r.json();
-      PROMOS = d.promotions || [];
-    }
-  } catch(e){
-    console.warn('Promotions API unavailable');
-  }
-  renderPromos();
-}
-
-function filterPromos(f, btn){
-  document.querySelectorAll('#tab-promoted .fbtn').forEach(b=>b.classList.remove('on'));
-  btn.classList.add('on');
-  loadPromotions(f);
-}
-
-function renderPromos(){
-  const listEl = document.getElementById('promos-list');
-  if(!PROMOS.length){
-    listEl.innerHTML = '<div class="card" style="text-align:center;padding:24px;color:var(--text2)">No promotion stories found.</div>';
-    return;
-  }
-  listEl.innerHTML = PROMOS.map(p=>{
-    // Support both old format (steps/summary) and new API format (exact_path)
-    const steps = p.exact_path || p.steps || [];
-    const name  = p.from_role || p.from;
-    const dest  = p.to_role   || p.to;
-    const when  = p.promoted_when || p.when;
-    const span  = p.timeline_months ? `${p.timeline_months} months` : p.timespan;
-    const certs = p.certifications_earned || p.tags || [];
-    return `
-    <div class="promo-card">
-      <div class="promo-head">
-        <div class="promo-av" style="background:${p.avatarBg};color:${p.avatarColor}">${p.initials}</div>
-        <div style="flex:1;min-width:0">
-          <div class="promo-name">${p.name} <span style="font-size:11px;color:var(--text3);font-weight:400">· ${p.company}</span></div>
-          <div class="promo-move"><span>${name}</span><span class="arr">→</span><span style="color:var(--text)">${dest}</span></div>
-          <div class="promo-when">${when} · ${span}</div>
-          ${p.starting_salary && p.ending_salary ? `<div style="font-size:11px;color:var(--green);margin-top:3px">${p.starting_salary} → ${p.ending_salary}</div>` : ''}
-        </div>
-        <span class="promo-sector">${(p.sector||'').charAt(0).toUpperCase()+(p.sector||'').slice(1)}</span>
-      </div>
-      ${p.key_move ? `<div style="background:var(--accent-dim);border:1px solid var(--accent-border);border-radius:var(--r-sm);padding:9px 12px;margin-bottom:12px;font-size:12px;color:var(--accent)"><strong>Key move:</strong> ${p.key_move}</div>` : ''}
-      <div class="promo-body">${p.summary || ''}</div>
-      <div class="card-label" style="margin-bottom:8px">Exact path taken</div>
-      <div class="promo-steps">${steps.map((s,i)=>`<div class="promo-step"><div class="step-n">${i+1}</div><div class="step-t">${s}</div></div>`).join('')}</div>
-      ${certs.length ? `<div style="margin-top:10px"><div class="card-label" style="margin-bottom:6px">Certifications earned</div><div class="promo-tags">${certs.map(t=>`<span class="promo-tag">${t}</span>`).join('')}</div></div>` : ''}
-    </div>`;
-  }).join('');
 }
 
 /* ══════════════════════════
@@ -2065,8 +1965,6 @@ async function rewriteSection(text, type){
    INJECT ROADMAP + INTERVIEW TABS INTO NAV
    and their content panels into main-col
 ══════════════════════════════════════ */
-// Load promotions on startup
-loadPromotions('all');
 
 </script>
 </body>
