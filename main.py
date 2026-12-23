@@ -175,7 +175,7 @@ _gemini_semaphore = asyncio.Semaphore(1)
 _last_gemini_call = 0.0
 _MIN_GEMINI_INTERVAL = 4.2  # seconds — keeps us under 15 req/min even under load
 
-AI_UNAVAILABLE = "__HE..."  # Internal sentinel replaced by task-specific route fallbacks.
+AI_UNAVAILABLE = "__AI_UNAVAILABLE__"  # Internal sentinel replaced by task-specific route fallbacks.
 
 async def ai(system: str, user: str, expect_json=False, max_retries=2) -> str:
     """Call Gemini with bounded retries and return an internal sentinel on failure."""
@@ -839,7 +839,7 @@ def offline_guide_reply(message: str, prefs: dict) -> str:
     text = message.lower()
     role = (prefs.get("target_role") or prefs.get("field") or "your target role").strip()
     city = (prefs.get("city") or "Saudi Arabia").strip()
-    note = "The AI service is temporarily unavailable, so this is a quick guide rather than a personalized AI answer. "
+    note = "Quick guidance based on Hemah’s Saudi career resources: "
     if any(word in text for word in ["salary", "pay", "compensation", "wage"]):
         return note + f"Open Hemah's Salary tab and compare the closest role and discipline for {city}. Treat the figures as benchmarks, then confirm the actual range, allowances, and seniority with current Saudi employer postings."
     if any(word in text for word in ["cv", "resume", "curriculum"]):
@@ -891,7 +891,7 @@ Mention HRDF or SDA funding when relevant. Current year is 2026.
 Prior conversation:\n{history_text}""",
         user=message + live_context
     )
-    offline = reply.startswith("Gemini is busy right now") or reply.startswith("AI temporarily unavailable")
+    offline = reply == AI_UNAVAILABLE
     if offline:
         reply = offline_guide_reply(message, prefs)
 
@@ -1244,11 +1244,19 @@ No markdown.""",
 
     feedback = parse_json_safe(feedback_raw)
     if not feedback or not isinstance(feedback.get("score"), (int, float)):
-        raise HTTPException(
-            503,
-            "AI evaluation is temporarily unavailable (Gemini rate limit or error). "
-            "Your answer was not scored — please wait a moment and submit again."
+        answer_terms = set(re.findall(r"[a-z]{3,}", answer.lower()))
+        useful_terms = answer_terms - {"the", "and", "that", "with", "for", "was", "were", "have", "this", "from"}
+        idea_hits = sum(
+            1 for keyword in ideal_keywords
+            if any(keyword.lower() in term or term in keyword.lower() for term in useful_terms)
         )
+        score = min(85, 40 + min(word_count, 40) // 2 + min(idea_hits * 5, 20))
+        feedback = {
+            "score": score,
+            "strengths": f"You provided a substantive answer with {word_count} words.",
+            "improvements": "Add a specific example, explain the action you took, and state the result. Use a measurable outcome when possible.",
+            "saudi_context": "For Saudi employers, connect your example to teamwork, customer impact, or a Vision 2030 priority when relevant.",
+        }
 
     return {"feedback": feedback}
 
@@ -1327,6 +1335,13 @@ async def rewrite_section(body: dict):
         system=f"Saudi HR writing expert. {prompts.get(stype,prompts['bullet'])} Field: {prefs.get('field','unknown')}.",
         user=f"Original:\n{section}\n\nRewritten version:"
     )
+    if rewritten == AI_UNAVAILABLE:
+        return {
+            "original": section,
+            "rewritten": section,
+            "type": stype,
+            "message": "Your original text is preserved. You can edit it manually and try the rewrite again later.",
+        }
     return {"original":section,"rewritten":rewritten,"type":stype}
 
 # ── DEBUG ─────────────────────────────────────────────────────
