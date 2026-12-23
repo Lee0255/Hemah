@@ -188,7 +188,7 @@ async def ai(system: str, user: str, expect_json=False, max_retries=2) -> str:
     if cache_k in _chat_cache:
         return _chat_cache[cache_k]
 
-    prompt = f"{system}\n\nUser:\n{user}"
+    prompt = f"{system}\n\nStyle rule: Do not use emojis or decorative emoji characters.\n\nUser:\n{user}"
     models = [GEMINI_MODEL]
     if GEMINI_FALLBACK_MODEL and GEMINI_FALLBACK_MODEL != GEMINI_MODEL:
         models.append(GEMINI_FALLBACK_MODEL)
